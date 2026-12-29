@@ -1,0 +1,23 @@
+services:
+  bridge:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${BRIDGE_PORT:-8787}:8787"
+    environment:
+      BRIDGE_ADDRESS: "${BRIDGE_ADDRESS:?BRIDGE_ADDRESS fehlt in .env}"
+      BRIDGE_PARALLEL: ${BRIDGE_PARALLEL:-2}
+      BRIDGE_TIMEOUT_SECONDS: ${BRIDGE_TIMEOUT_SECONDS:-420}
+      BRIDGE_BEHIND_PROXY: ${BRIDGE_BEHIND_PROXY:-false}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/node
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:

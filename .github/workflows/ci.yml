@@ -59,9 +59,44 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: ./gradlew :app:connectedDebugAndroidTest
+      - name: Ergebnisse zählen
+        if: always()
+        run: python3 .github/scripts/device-test-summary.py 4
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: emulator-reports
           path: app/build/reports/androidTests/
           retention-days: 7
+
+  bridge:
+    name: Codex-Bridge
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bridge/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Container bauen und Zugang prüfen
+        env:
+          BRIDGE_ADDRESS: https://localhost:8787
+        run: |
+          docker compose up -d --build --wait
+          docker compose exec -T bridge node src/main.js pair | grep -q 'Fingerabdruck'
+          token=$(docker compose exec -T bridge cat /data/token)
+          curl -sk -o /dev/null --retry 15 --retry-delay 1 --retry-connrefused https://localhost:8787/
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8787/v1/status)" = 401
+          curl -sk --fail -H "Authorization: Bearer $token" https://localhost:8787/v1/status | tee status.json
+          grep -q '"codex":"login_required"' status.json
+      - if: always()
+        run: docker compose down -v
+        env:
+          BRIDGE_ADDRESS: https://localhost:8787
