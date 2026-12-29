@@ -352,9 +352,13 @@ internal class Screens(private val graph: AppGraph, private val backStack: NavBa
     @Composable
     fun Scanner() {
         val model = viewModel { ProviderViewModel(graph) }
+        val scope = rememberCoroutineScope()
         PairingScanner(
-            onPaired = {
-                model.pair(it).invokeOnCompletion { back() }
+            onPaired = { pairing ->
+                scope.launch {
+                    model.pair(pairing).join()
+                    back()
+                }
             },
             onBack = ::back,
         )

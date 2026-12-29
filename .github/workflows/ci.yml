@@ -67,9 +67,8 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: true
-          # Friert der Launcher des Emulators ein, verdeckt sein Hinweis sonst die Dialoge der Tests.
           script: |
-            adb shell settings put global hide_error_dialogs 1
+            sh .github/scripts/prepare-emulator.sh
             ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest --continue
       - name: TEMP Bilder ins Log
         if: ${{ !cancelled() }}

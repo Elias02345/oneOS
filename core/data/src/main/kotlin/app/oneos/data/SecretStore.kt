@@ -5,6 +5,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.core.util.AtomicFile
 import app.oneos.generation.Secret
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -21,12 +24,17 @@ import javax.crypto.spec.GCMParameterSpec
 class SecretStore(context: Context) {
     private val directory = File(context.noBackupFilesDir, "secrets").apply { mkdirs() }
 
+    private val changes = MutableStateFlow(0)
+
+    /** Zählt hoch, sobald sich Zugangsdaten ändern. Die Daten selbst gelangen nie in einen beobachteten Zustand. */
+    val revision: StateFlow<Int> = changes
+
     fun write(name: String, secret: Secret?) {
-        val file = file(name)
-        if (secret == null) {
-            file.delete()
-            return
-        }
+        if (secret == null) file(name).delete() else encrypt(file(name), secret)
+        changes.update { it + 1 }
+    }
+
+    private fun encrypt(file: File, secret: Secret) {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val content = cipher.iv + cipher.doFinal(secret.reveal().toByteArray())
         val target = AtomicFile(file)

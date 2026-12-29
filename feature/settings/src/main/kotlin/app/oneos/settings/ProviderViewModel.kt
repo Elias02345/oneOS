@@ -18,9 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -51,12 +51,9 @@ data class ProviderState(
 
 class ProviderViewModel(private val graph: AppGraph) : ViewModel() {
     private val check = MutableStateFlow<CheckState>(CheckState.None)
-
-    /** Zählt hoch, wenn sich Zugangsdaten ändern. Die Daten selbst gelangen nie in den Zustand. */
-    private val credentials = MutableStateFlow(0)
     private var checking: Job? = null
 
-    val state: StateFlow<ProviderState?> = combine(graph.settings.settings, credentials, check) { settings, _, check ->
+    val state: StateFlow<ProviderState?> = combine(graph.settings.settings, graph.secrets.revision, check) { settings, _, check ->
         ProviderState(
             settings = settings,
             hasOpenAiKey = graph.providers.isConfigured(ProviderId.OPENAI),
@@ -64,6 +61,18 @@ class ProviderViewModel(private val graph: AppGraph) : ViewModel() {
             check = check,
         )
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        // Auch der Scanner speichert Zugangsdaten. Geprüft wird immer hier, wo das Ergebnis zu sehen ist.
+        viewModelScope.launch {
+            graph.secrets.revision.drop(1).collect {
+                checking?.cancel()
+                check.value = CheckState.None
+                val provider = graph.settings.current().provider
+                if (provider != null && withContext(Dispatchers.IO) { graph.providers.isConfigured(provider) }) check(provider)
+            }
+        }
+    }
 
     fun select(provider: ProviderId) {
         checking?.cancel()
@@ -81,13 +90,13 @@ class ProviderViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun selectQuality(quality: OpenAiQuality) = viewModelScope.launch { graph.settings.update { it.copy(openAiQuality = quality) } }
 
-    fun saveKey(key: String) = store(SecretStore.OPENAI_KEY, Secret(key.trim()), ProviderId.OPENAI)
+    fun saveKey(key: String) = store(SecretStore.OPENAI_KEY, Secret(key.trim()))
 
-    fun removeKey() = clear(SecretStore.OPENAI_KEY)
+    fun removeKey() = store(SecretStore.OPENAI_KEY, null)
 
-    fun pair(pairing: BridgePairing) = store(SecretStore.BRIDGE, Secret(pairing.toUri()), ProviderId.BRIDGE)
+    fun pair(pairing: BridgePairing) = store(SecretStore.BRIDGE, Secret(pairing.toUri()))
 
-    fun removeBridge() = clear(SecretStore.BRIDGE)
+    fun removeBridge() = store(SecretStore.BRIDGE, null)
 
     fun check(provider: ProviderId) {
         checking?.cancel()
@@ -102,16 +111,5 @@ class ProviderViewModel(private val graph: AppGraph) : ViewModel() {
         }
     }
 
-    private fun store(name: String, secret: Secret, provider: ProviderId) = viewModelScope.launch {
-        withContext(Dispatchers.IO) { graph.secrets.write(name, secret) }
-        credentials.update { it + 1 }
-        check(provider)
-    }
-
-    private fun clear(name: String) = viewModelScope.launch {
-        checking?.cancel()
-        check.value = CheckState.None
-        withContext(Dispatchers.IO) { graph.secrets.write(name, null) }
-        credentials.update { it + 1 }
-    }
+    private fun store(name: String, secret: Secret?) = viewModelScope.launch(Dispatchers.IO) { graph.secrets.write(name, secret) }
 }
