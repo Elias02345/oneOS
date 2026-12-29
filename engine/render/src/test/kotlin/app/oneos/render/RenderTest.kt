@@ -1,6 +1,7 @@
 package app.oneos.render
 
 import app.oneos.model.Finish
+import app.oneos.model.Ground
 import app.oneos.model.Material
 import app.oneos.model.PixelImage
 import com.google.common.truth.Truth.assertThat
@@ -122,7 +123,9 @@ class RenderTest {
         val ground = Ground.of(framed, null)
         assertThat(ground.top).isEqualTo(green)
         assertThat(ground.bottom).isEqualTo(0xFF0B4A28.toInt())
-        assertThat(Ground.of(disc(128, 128, 60), null)).isEqualTo(Ground.WHITE)
+        assertThat(Ground.of(disc(128, 128, 110), null)).isEqualTo(Ground.WHITE)
+        // Hintergrundebenen haben immer eine Fläche.
+        assertThat(Ground.of(disc(128, 128, 60), canvas { _, _ -> green })).isEqualTo(Ground(green, green))
     }
 
     @Test

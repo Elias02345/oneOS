@@ -236,6 +236,17 @@ class ScreenshotTest(private val dark: Boolean) {
         )
     }
 
+    /** Hell und Dunkel müssen auch lesbar bleiben, wenn das Hintergrundbild das Gegenteil ist. */
+    @Test
+    fun setFremdeHelligkeit() = capture("19-set-gegenteil") {
+        val opposite = if (dark) {
+            WallpaperTones(0xFFF4EDE2.toInt(), 0xFFFFFFFF.toInt(), 0xFFF2C9A0.toInt())
+        } else {
+            WallpaperTones(0xFF1B1D26.toInt(), 0xFF2C3350.toInt(), 0xFF6B83B8.toInt())
+        }
+        WithTabs(0) { SetScreen(set(8).copy(backdrop = Backdrop.of(opposite)), SetActions()) }
+    }
+
     @Test
     fun detail() = capture("20-detail") { DetailScreen(detail(versions = 3), "", DetailActions()) }
 

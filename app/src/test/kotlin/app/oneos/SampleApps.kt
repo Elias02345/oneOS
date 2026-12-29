@@ -12,10 +12,10 @@ import app.oneos.data.IconEntity
 import app.oneos.device.toBitmap
 import app.oneos.device.toPixelImage
 import app.oneos.icons.Artwork
+import app.oneos.model.Ground
 import app.oneos.model.IconStyle
 import app.oneos.render.ColorAnalysis
 import app.oneos.render.Glyph
-import app.oneos.render.Ground
 import app.oneos.render.IconRenderer
 import app.oneos.render.Look
 

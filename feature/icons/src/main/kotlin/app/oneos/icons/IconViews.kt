@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -65,7 +66,10 @@ fun WipeIcon(original: ImageBitmap?, restyled: ImageBitmap?, splitX: () -> Float
 
 @Composable
 fun IconImage(image: ImageBitmap?, modifier: Modifier = Modifier) {
-    Canvas(modifier) { image?.let { drawFitted(it) } }
+    val waiting = Theme.colors.ink.copy(alpha = 0.08f)
+    Canvas(modifier) {
+        if (image != null) drawFitted(image) else drawRoundRect(waiting, cornerRadius = CornerRadius(size.width * 0.3f))
+    }
 }
 
 /**

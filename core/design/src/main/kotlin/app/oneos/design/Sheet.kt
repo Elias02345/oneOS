@@ -28,7 +28,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,15 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val SheetRadius = 34.dp
+
+/** Zählt offene Sheets, damit schwebende Leisten einer äußeren Ebene ihnen Platz machen. */
+@Stable
+class SheetTracker {
+    internal var count by mutableIntStateOf(0)
+    val isOpen: Boolean get() = count > 0
+}
+
+val LocalSheetTracker = staticCompositionLocalOf { SheetTracker() }
 
 /**
  * Schwebendes Sheet mit Glasgrund. Schließt durch Ziehen, Tippen daneben oder die Zurück-Geste.
@@ -82,6 +94,11 @@ fun BoxScope.Sheet(
             offset.animateTo(1f, closing)
             present = false
         }
+    }
+    val tracker = LocalSheetTracker.current
+    DisposableEffect(visible) {
+        if (visible) tracker.count++
+        onDispose { if (visible) tracker.count-- }
     }
     if (!present) return
 

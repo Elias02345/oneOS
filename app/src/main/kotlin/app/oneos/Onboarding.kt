@@ -147,7 +147,7 @@ fun OnboardingScreen(
             1 -> StepPage(
                 title = stringResource(R.string.welcome_provider),
                 text = stringResource(R.string.welcome_provider_text),
-                action = stringResource(if (provider.consented) R.string.next else R.string.agree_and_continue),
+                action = stringResource(if (provider.consented || provider.settings.provider == null) R.string.next else R.string.agree_and_continue),
                 enabled = provider.ready,
                 onAction = {
                     if (!provider.consented) onConsent()

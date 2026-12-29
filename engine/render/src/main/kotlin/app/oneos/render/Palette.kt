@@ -1,6 +1,7 @@
 package app.oneos.render
 
 import app.oneos.model.Finish
+import app.oneos.model.Ground
 import app.oneos.model.Material
 
 /** Alles, was das Aussehen eines Icons außer dem Symbol selbst bestimmt. */

@@ -35,7 +35,9 @@ import androidx.navigation3.ui.NavDisplay
 import app.oneos.data.AppGraph
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyphs
+import app.oneos.design.LocalSheetTracker
 import app.oneos.design.Motion
+import app.oneos.design.SheetTracker
 import app.oneos.design.Tab
 import app.oneos.design.TabBar
 import app.oneos.design.motionSpec
@@ -62,7 +64,9 @@ fun OneOsApp(graph: AppGraph, startWithOnboarding: Boolean) {
     val current = backStack.last()
     val spatial = motionSpec(Motion.settle<Float>())
 
-    CompositionLocalProvider(LocalArtwork provides artwork) {
+    val sheets = remember { SheetTracker() }
+
+    CompositionLocalProvider(LocalArtwork provides artwork, LocalSheetTracker provides sheets) {
         GlassStage(
             content = {
                 SharedTransitionLayout {
@@ -98,7 +102,7 @@ fun OneOsApp(graph: AppGraph, startWithOnboarding: Boolean) {
             },
             overlay = {
                 AnimatedVisibility(
-                    visible = current in tabs,
+                    visible = current in tabs && !sheets.isOpen,
                     modifier = Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically(motionSpec(Motion.settle())) { it } + fadeIn(),
                     exit = slideOutVertically(motionSpec(Motion.quick())) { it } + fadeOut(),

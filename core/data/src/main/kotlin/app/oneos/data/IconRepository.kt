@@ -6,12 +6,12 @@ import androidx.core.graphics.toColorInt
 import app.oneos.device.LauncherAppSource
 import app.oneos.device.toBitmap
 import app.oneos.generation.LocalSymbol
+import app.oneos.model.Ground
 import app.oneos.model.IconStyle
 import app.oneos.model.LauncherKey
 import app.oneos.model.PixelImage
 import app.oneos.render.ColorAnalysis
 import app.oneos.render.Glyph
-import app.oneos.render.Ground
 import app.oneos.render.IconRenderer
 import app.oneos.render.Look
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +37,7 @@ class IconRepository(
     private val rendered = object : LruCache<String, Bitmap>(CACHE_KILOBYTES) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount / 1024
     }
+    private val glyphLocks = Array(16) { Any() }
     private val syncLock = Mutex()
 
     val installed: Flow<List<IconEntity>> = icons.installed()
@@ -139,8 +140,11 @@ class IconRepository(
         files.source(icon.id, SourceLayer.ORIGINAL)?.let { LocalSymbol.extract(it, localLayer(icon)) }
     }
 
-    private inline fun cached(key: String, load: () -> PixelImage?): Glyph? =
-        glyphs[key] ?: load()?.let(Glyph::prepare)?.also { glyphs.put(key, it) }
+    /** Mehrere Ansichten fragen oft gleichzeitig nach demselben Symbol, berechnet wird es nur einmal. */
+    private fun cached(key: String, load: () -> PixelImage?): Glyph? =
+        glyphs[key] ?: synchronized(glyphLocks[(key.hashCode() and Int.MAX_VALUE) % glyphLocks.size]) {
+            glyphs[key] ?: load()?.let(Glyph::prepare)?.also { glyphs.put(key, it) }
+        }
 
     /**
      * Ebene, aus der sich ohne Bildmodell ein Symbol ableiten lässt: der Vordergrund mit seinen Farben,
