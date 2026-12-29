@@ -1,0 +1,15 @@
+{
+  "name": "oneos-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@openai/codex": "0.180.0",
+    "qrcode": "1.5.4"
+  }
+}
