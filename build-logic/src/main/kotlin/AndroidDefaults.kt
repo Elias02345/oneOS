@@ -25,4 +25,6 @@ internal fun Project.configureAndroid(extension: CommonExtension) = with(extensi
     lint.checkDependencies = false
     // Neue Versionen sind kein Fehler im Code, sonst bricht die CI ohne jede Änderung.
     lint.disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+    // „3 von 20 fertig“ zählt nicht, was danach steht, und braucht deshalb keine Pluralform.
+    lint.disable += "PluralsCandidate"
 }
