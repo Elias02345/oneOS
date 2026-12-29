@@ -24,6 +24,9 @@ dependencyResolutionManagement {
 rootProject.name = "oneOS"
 
 include(":app")
+include(":core:design")
 include(":core:model")
+include(":engine:generation")
+include(":engine:render")
 include(":engine:pack")
 include(":device")
