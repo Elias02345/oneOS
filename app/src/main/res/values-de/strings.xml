@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="back">Zurück</string>
+    <string name="next">Weiter</string>
+    <string name="tab_set">Set</string>
+    <string name="tab_styles">Stile</string>
+    <string name="tab_settings">Einstellungen</string>
+    <string name="welcome_title">Deine Icons, remastered</string>
+    <string name="welcome_text">Farben und Symbole bleiben, wie du sie kennst. oneOS baut sie in Glas nach und macht daraus ein Icon-Pack für deinen Homescreen.</string>
+    <string name="welcome_start">Los geht’s</string>
+    <string name="welcome_provider">Wer zeichnet?</string>
+    <string name="welcome_provider_text">Das lässt sich später in den Einstellungen ändern.</string>
+    <string name="agree_and_continue">Einverstanden und weiter</string>
+    <string name="welcome_style">Wähl einen Stil</string>
+    <string name="welcome_style_text">Die Vorschau nutzt deine jetzigen Icons. Neue Symbole kommen im nächsten Schritt.</string>
+    <string name="welcome_samples">Weiter zu drei Proben</string>
+</resources>

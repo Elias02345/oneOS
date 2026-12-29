@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">oneOS</string>
+    <string name="back">Back</string>
+    <string name="next">Next</string>
+    <string name="tab_set">Set</string>
+    <string name="tab_styles">Styles</string>
+    <string name="tab_settings">Settings</string>
+    <string name="welcome_title">Your icons, remastered</string>
+    <string name="welcome_text">Your icons keep their colors and symbols. oneOS rebuilds them in glass and turns them into an icon pack for your home screen.</string>
+    <string name="welcome_start">Get started</string>
+    <string name="welcome_provider">Who draws?</string>
+    <string name="welcome_provider_text">You can change this later in the settings.</string>
+    <string name="agree_and_continue">Agree and continue</string>
+    <string name="welcome_style">Choose a style</string>
+    <string name="welcome_style_text">The previews use your current icons. New symbols come next.</string>
+    <string name="welcome_samples">On to three samples</string>
 </resources>

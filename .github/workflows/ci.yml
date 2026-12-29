@@ -24,18 +24,25 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - name: Lint, Unit-Tests und Build
-        run: ./gradlew lintDebug testDebugUnitTest test assembleDebug assembleRelease --continue
+      - name: Lint
+        run: ./gradlew lintDebug
+      - name: Unit-Tests und Screenshot-Vergleich
+        if: always()
+        run: ./gradlew test testDebugUnitTest :app:verifyRoborazziDebug --continue
+      - name: Build
+        if: always()
+        run: ./gradlew assembleDebug assembleRelease
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: reports
           path: |
             **/build/reports/
+            **/build/outputs/roborazzi/
           retention-days: 7
 
   emulator:
-    name: Pack-Installation im Emulator
+    name: Emulator-Tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -51,22 +58,25 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Tests vorab bauen
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :e2e:assembleRelease
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest
+          script: ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest --continue
       - name: Ergebnisse zählen
         if: always()
-        run: python3 .github/scripts/device-test-summary.py 4
+        run: python3 .github/scripts/device-test-summary.py 7
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always()
         with:
           name: emulator-reports
-          path: app/build/reports/androidTests/
+          path: |
+            app/build/reports/androidTests/
+            e2e/build/reports/androidTests/
+            e2e/build/outputs/connected_android_test_additional_output/
           retention-days: 7
 
   bridge:

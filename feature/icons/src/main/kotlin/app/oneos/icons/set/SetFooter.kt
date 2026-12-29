@@ -1,0 +1,196 @@
+package app.oneos.icons.set
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.oneos.data.BatchKind
+import app.oneos.data.BatchProgress
+import app.oneos.data.BatchState
+import app.oneos.design.CapsuleShape
+import app.oneos.design.GlassButton
+import app.oneos.design.GlassWeight
+import app.oneos.design.Glyph
+import app.oneos.design.Glyphs
+import app.oneos.design.Motion
+import app.oneos.design.PrimaryButton
+import app.oneos.design.Text
+import app.oneos.design.Theme
+import app.oneos.design.glass
+import app.oneos.design.motionSpec
+import app.oneos.generation.GenerationProblem
+import app.oneos.icons.R
+import app.oneos.icons.formatCost
+import app.oneos.icons.text
+
+/** Zeigt den nächsten sinnvollen Schritt: laufender Batch, offene Meldung, Zeichnen oder Pack bauen. */
+@Composable
+internal fun SetFooter(state: SetState, actions: SetActions) {
+    val batch = state.batch
+    when {
+        batch != null && batch.batch.kind == BatchKind.SAMPLE && !batch.batch.acknowledged && batch.batch.state != BatchState.CANCELLED ->
+            FooterMessage(
+                title = stringResource(if (batch.isOpen) R.string.footer_samples_running else R.string.footer_samples_ready),
+                text = stringResource(R.string.footer_samples_text),
+                icon = Glyphs.Eye,
+                onClick = actions.openSamples,
+            )
+        batch != null && batch.isOpen && batch.batch.kind == BatchKind.SET -> BatchBar(batch, actions)
+        batch != null && batch.batch.kind == BatchKind.SET && batch.failed > 0 && !batch.batch.acknowledged &&
+            batch.batch.state == BatchState.FINISHED ->
+            FooterMessage(
+                title = pluralStringResource(R.plurals.footer_failed, batch.failed, batch.failed),
+                text = stringResource(R.string.footer_failed_text),
+                icon = Glyphs.Redraw,
+                onClick = { actions.retryFailed(batch.batch.id) },
+                onClose = { actions.dismissBatch(batch.batch.id) },
+            )
+        else -> NextStep(state, actions)
+    }
+}
+
+@Composable
+private fun NextStep(state: SetState, actions: SetActions) {
+    val open = state.open
+    when {
+        state.icons.isNullOrEmpty() -> Unit
+        state.drawn == 0 -> PrimaryButton(
+            stringResource(R.string.footer_samples),
+            onClick = { actions.draw(open.map { it.id }) },
+        )
+        open.isEmpty() -> PrimaryButton(stringResource(R.string.footer_pack), actions.buildPack, icon = Glyphs.Pack)
+        else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassButton(stringResource(R.string.footer_pack), actions.buildPack, icon = Glyphs.Pack)
+            PrimaryButton(
+                stringResource(R.string.footer_draw_rest, open.size),
+                onClick = { actions.draw(open.map { it.id }) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FooterMessage(
+    title: String,
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    onClose: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(26.dp), GlassWeight.BAR)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 68.dp)
+            .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(icon, color = Theme.colors.accent)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Theme.type.label)
+            Text(text, style = Theme.type.caption, color = Theme.colors.inkSoft)
+        }
+        if (onClose != null) {
+            Box(
+                Modifier.size(48.dp).clip(CapsuleShape).clickable(role = Role.Button, onClick = onClose),
+                Alignment.Center,
+            ) { Glyph(Glyphs.Close, label = stringResource(R.string.dismiss), size = 18.dp) }
+        } else {
+            Glyph(Glyphs.Forward, color = Theme.colors.inkSoft, size = 18.dp, modifier = Modifier.padding(end = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun BatchBar(progress: BatchProgress, actions: SetActions) {
+    val batch = progress.batch
+    val finished = progress.done + progress.failed
+    val running = batch.state == BatchState.RUNNING
+    val offline = progress.problem == GenerationProblem.OFFLINE
+    val title = when {
+        offline -> stringResource(R.string.problem_offline)
+        batch.state == BatchState.STOPPED -> stringResource(progress.problem?.text?.title ?: R.string.batch_stopped)
+        running -> stringResource(R.string.batch_running, finished, progress.jobs.size)
+        else -> stringResource(R.string.batch_paused, finished, progress.jobs.size)
+    }
+    val detail = when {
+        offline -> stringResource(R.string.batch_offline_text)
+        batch.state == BatchState.STOPPED -> stringResource(R.string.batch_stopped_text)
+        progress.spentMicros > 0 -> stringResource(R.string.batch_spent, formatCost(progress.spentMicros))
+        else -> stringResource(R.string.batch_details)
+    }
+    val fraction by animateFloatAsState(
+        finished / progress.jobs.size.coerceAtLeast(1).toFloat(),
+        motionSpec(Motion.gentle()),
+        label = "progress",
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(26.dp), GlassWeight.BAR)
+            .clickable(role = Role.Button, onClick = actions.openProgress)
+            .heightIn(min = 68.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProgressRing(fraction, problem = batch.state == BatchState.STOPPED)
+        Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+            Text(title, style = Theme.type.label, maxLines = 1)
+            Text(detail, style = Theme.type.caption, color = Theme.colors.inkSoft, maxLines = 1)
+        }
+        if (batch.state != BatchState.STOPPED) {
+            Box(
+                Modifier.size(48.dp).clip(CapsuleShape).clickable(role = Role.Button) {
+                    if (running) actions.pause(batch.id) else actions.resume(batch.id)
+                },
+                Alignment.Center,
+            ) {
+                Glyph(
+                    if (running) Glyphs.Pause else Glyphs.Play,
+                    label = stringResource(if (running) R.string.batch_pause else R.string.batch_resume),
+                )
+            }
+        } else {
+            Glyph(Glyphs.Forward, color = Theme.colors.inkSoft, size = 18.dp, modifier = Modifier.padding(end = 10.dp))
+        }
+    }
+}
+
+@Composable
+internal fun ProgressRing(fraction: Float, problem: Boolean, modifier: Modifier = Modifier) {
+    val colors = Theme.colors
+    Canvas(modifier.size(34.dp)) {
+        val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
+        val inset = stroke.width / 2f
+        val arc = androidx.compose.ui.geometry.Size(size.width - stroke.width, size.height - stroke.width)
+        val corner = androidx.compose.ui.geometry.Offset(inset, inset)
+        drawArc(colors.ink.copy(alpha = 0.14f), 0f, 360f, false, corner, arc, style = stroke)
+        drawArc(if (problem) colors.danger else colors.ember, -90f, 360f * fraction.coerceIn(0.015f, 1f), false, corner, arc, style = stroke)
+    }
+}
