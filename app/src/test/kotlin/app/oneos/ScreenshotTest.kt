@@ -212,6 +212,12 @@ class ScreenshotTest(private val dark: Boolean) {
     }
 
     @Test
+    fun setOffline() = capture("15b-set-offline") {
+        val waiting = batch(BatchKind.SET, BatchState.RUNNING, 8, 0, 20).copy(waitsForNetwork = true)
+        WithTabs(0) { SetScreen(set(8, waiting), SetActions()) }
+    }
+
+    @Test
     fun setLimit() = capture("16-set-limit") {
         val stopped = batch(BatchKind.SET, BatchState.STOPPED, 9, 1, 20, GenerationProblem.COST_LIMIT)
         GlassStage(

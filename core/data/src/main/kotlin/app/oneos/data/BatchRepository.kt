@@ -16,18 +16,24 @@ import app.oneos.render.GlyphInspector
 import app.oneos.render.GlyphProblem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlin.math.max
 import kotlin.math.roundToLong
 
 /** Ein Batch mit dem Stand aller Aufträge. */
-data class BatchProgress(val batch: BatchEntity, val jobs: List<JobEntity>) {
+data class BatchProgress(
+    val batch: BatchEntity,
+    val jobs: List<JobEntity>,
+    /** Der Batch läuft, wartet aber auf eine Verbindung. */
+    val waitsForNetwork: Boolean = false,
+) {
     val done: Int get() = jobs.count { it.state == JobState.DONE }
     val failed: Int get() = jobs.count { it.state == JobState.FAILED }
     val spentMicros: Long get() = jobs.sumOf { it.costMicros ?: 0 }
-    val problem: GenerationProblem? get() = enumOrNull<GenerationProblem>(batch.problem)
+    val problem: GenerationProblem?
+        get() = if (waitsForNetwork) GenerationProblem.OFFLINE else enumOrNull<GenerationProblem>(batch.problem)
     val isOpen: Boolean get() = batch.state == BatchState.RUNNING || batch.state == BatchState.PAUSED || batch.state == BatchState.STOPPED
 }
 
@@ -47,11 +53,16 @@ class BatchRepository(
     private val files: ImageFiles,
     private val references: ReferenceRepository,
     private val scheduler: BatchScheduler,
+    private val online: Flow<Boolean> = flowOf(true),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val latest: Flow<BatchProgress?> = batches.latest().flatMapLatest { batch ->
-        if (batch == null) flowOf(null) else batches.observeJobs(batch.id).map { BatchProgress(batch, it) }
+        if (batch == null) return@flatMapLatest flowOf(null)
+        val needsNetwork = batch.state == BatchState.RUNNING && batch.provider != ProviderId.TEST.name
+        combine(batches.observeJobs(batch.id), if (needsNetwork) online else flowOf(true)) { jobs, online ->
+            BatchProgress(batch, jobs, waitsForNetwork = !online)
+        }
     }
 
     /** Legt einen Batch an und startet ihn. Ein noch offener Batch wird dadurch beendet. */

@@ -18,6 +18,20 @@ data class Look(
     val ground: Ground = Ground(brandColor, brandColor),
 ) {
     internal val isMulticolor: Boolean get() = accents.size >= 3
+
+    /**
+     * Helle Symbole auf weißem Grund gehen unter. Das Symbol behält trotzdem seine Farben,
+     * stattdessen bekommt die Platte einen zarten Ton der Markenfarbe.
+     */
+    internal fun withVisibleGround(glyph: Glyph): Look {
+        val plate = OkColor.toLch(ground.top)
+        val lost = finish == Finish.ORIGINAL && plate.lightness > 0.90f && glyph.dominant.lightness > 0.82f &&
+            glyph.dominant.chroma < 0.06f
+        if (!lost) return this
+        val brand = OkColor.toLch(brandColor)
+        val tint = Lch(0.74f, brand.chroma.coerceAtMost(0.075f), brand.hue).toArgb()
+        return copy(ground = Ground(tint, tint))
+    }
 }
 
 /** Fertig berechnete Farben für Platte und Kante. */

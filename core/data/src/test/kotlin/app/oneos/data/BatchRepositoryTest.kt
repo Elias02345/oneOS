@@ -5,10 +5,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.oneos.device.LauncherAppSource
 import app.oneos.generation.BatchOutcome
+import app.oneos.generation.GenerationProblem
 import app.oneos.generation.ProviderId
 import app.oneos.model.BuiltInStyle
 import app.oneos.model.PixelImage
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -31,9 +33,10 @@ class BatchRepositoryTest {
     private val styles = StyleRepository(database.styles(), settings, references)
     private val icons = IconRepository(database.icons(), database.versions(), files, LauncherAppSource(context))
     private val scheduled = ArrayList<Long>()
+    private val online = MutableStateFlow(true)
     private val batches = BatchRepository(
         database.batches(), database.versions(), icons, styles, settings,
-        ProviderFactory(settings, SecretStore(context)), files, references, { id, _ -> scheduled += id },
+        ProviderFactory(settings, SecretStore(context)), files, references, { id, _ -> scheduled += id }, online,
     )
     private val ids = List(4) { "com.example.app$it/com.example.app$it.Main" }
 
@@ -116,6 +119,22 @@ class BatchRepositoryTest {
 
         assertThat(progress().done).isEqualTo(4)
         assertThat(scheduled).containsExactly(id, id)
+    }
+
+    @Test
+    fun `ohne Verbindung sagt ein laufender Batch, worauf er wartet`() = runBlocking<Unit> {
+        val batch = BatchEntity(
+            kind = BatchKind.SET, state = BatchState.RUNNING, provider = ProviderId.OPENAI.name,
+            styleId = styles.current().id, limitMicros = null, createdAt = 0,
+        )
+        val id = database.batches().create(batch, ids)
+        online.value = false
+        assertThat(progress().problem).isEqualTo(GenerationProblem.OFFLINE)
+        online.value = true
+        assertThat(progress().problem).isNull()
+        online.value = false
+        batches.pause(id)
+        assertThat(progress().problem).isNull()
     }
 
     @Test

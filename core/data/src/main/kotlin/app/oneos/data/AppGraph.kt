@@ -2,6 +2,7 @@ package app.oneos.data
 
 import android.content.Context
 import androidx.room.Room
+import app.oneos.device.Connectivity
 import app.oneos.device.LauncherAppSource
 import app.oneos.device.PackInstaller
 import app.oneos.device.PackKeyStore
@@ -29,6 +30,7 @@ class AppGraph(context: Context, scheduler: BatchScheduler) {
         files = files,
         references = references,
         scheduler = scheduler,
+        online = Connectivity(context).online,
     )
     val packs = PackRepository(context, icons, PackKeyStore())
     val installer = PackInstaller(context)

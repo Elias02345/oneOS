@@ -162,7 +162,7 @@ private fun BatchBar(progress: BatchProgress, actions: SetActions) {
         ProgressRing(fraction, problem = batch.state == BatchState.STOPPED)
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
             Text(title, style = Theme.type.label, maxLines = 1)
-            Text(detail, style = Theme.type.caption, color = Theme.colors.inkSoft, maxLines = 1)
+            Text(detail, style = Theme.type.caption, color = Theme.colors.inkSoft, maxLines = 2)
         }
         if (batch.state != BatchState.STOPPED) {
             Box(

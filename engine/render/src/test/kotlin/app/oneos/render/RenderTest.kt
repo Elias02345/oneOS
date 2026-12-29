@@ -118,6 +118,21 @@ class RenderTest {
     }
 
     @Test
+    fun `helles Symbol auf Weiß behält seine Farben, die Platte bekommt einen Ton`() {
+        val amber = 0xFFF2B01E.toInt()
+        val sheet = canvas { x, y ->
+            if (x !in 60..196 || y !in 40..216) 0 else if (x in 100..150 && y in 130..180) amber else 0xFFF4F4F4.toInt()
+        }
+        val glyph = checkNotNull(Glyph.prepare(sheet))
+        val icon = IconRenderer().render(glyph, Look(Finish.ORIGINAL, Material(), amber, amber, ground = Ground.WHITE), 192)
+
+        assertThat(OkColor.toLch(icon.pixels[70 * 192 + 96]).lightness).isGreaterThan(0.88f)
+        val plate = OkColor.toLch(icon.pixels[96 * 192 + 20])
+        assertThat(plate.lightness).isLessThan(0.86f)
+        assertThat(ColorAnalysis.hueDistance(plate.hue, OkColor.toLch(amber).hue)).isLessThan(15f)
+    }
+
+    @Test
     fun `Grundfläche kommt vom Rand, Icons ohne Platte liegen auf Weiß`() {
         val framed = canvas { x, y -> if (x in 90..166 && y in 90..166) -1 else if (y < 128) green else 0xFF0B4A28.toInt() }
         val ground = Ground.of(framed, null)

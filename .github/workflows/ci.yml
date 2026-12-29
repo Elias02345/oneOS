@@ -64,8 +64,13 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest --continue
+          # Friert der Launcher des Emulators ein, verdeckt sein Hinweis sonst die Dialoge der Tests.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest --continue
       - name: TEMP Bilder ins Log
         if: ${{ !cancelled() }}
         run: |
