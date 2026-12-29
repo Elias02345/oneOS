@@ -37,3 +37,17 @@ internal fun IOException.toProblem(unreachable: GenerationProblem): GenerationPr
 internal fun Response.retryAfterMillis(): Long? =
     header("retry-after-ms")?.toDoubleOrNull()?.toLong()
         ?: header("retry-after")?.toDoubleOrNull()?.let { (it * 1000).toLong() }
+
+/** Durchsucht Ursachen und unterdrückte Fehler. */
+internal inline fun <reified T : Throwable> Throwable.involves(): Boolean {
+    val pending = ArrayDeque(listOf(this))
+    val seen = HashSet<Throwable>()
+    while (pending.isNotEmpty()) {
+        val current = pending.removeFirst()
+        if (!seen.add(current)) continue
+        if (current is T) return true
+        current.cause?.let(pending::add)
+        pending.addAll(current.suppressed)
+    }
+    return false
+}

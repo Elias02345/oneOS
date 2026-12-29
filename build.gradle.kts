@@ -9,3 +9,10 @@ plugins {
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.roborazzi) apply false
 }
+
+allprojects {
+    tasks.withType<Test>().configureEach {
+        // In der CI ist das Log oft die einzige Spur.
+        testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
