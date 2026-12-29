@@ -70,23 +70,6 @@ jobs:
           script: |
             sh .github/scripts/prepare-emulator.sh
             ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest --continue
-      - name: TEMP Bilder ins Log
-        if: ${{ !cancelled() }}
-        run: |
-          pip install -q pillow
-          python3 - <<'PY'
-          import base64, io
-          from pathlib import Path
-          from PIL import Image
-          for path in sorted(Path("e2e/build/outputs").rglob("*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((400, 900))
-              buffer = io.BytesIO()
-              image.save(buffer, "JPEG", quality=70)
-              data = base64.b64encode(buffer.getvalue()).decode()
-              for index in range(0, len(data), 4000):
-                  print(f"BILD {path.name} {data[index:index + 4000]}")
-          PY
       - name: Ergebnisse zählen
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/device-test-summary.py 7

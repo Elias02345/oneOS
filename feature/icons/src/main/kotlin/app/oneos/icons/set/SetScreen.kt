@@ -343,6 +343,9 @@ private fun SetIcon(
     } else {
         null
     }
+    // Ein fertiges Icon zeigt beim Öffnen nie kurz das Original. Ein gerade gezeichnetes behält es, bis das neue da ist.
+    val wasDrawn = remember(icon.id) { icon.activeVersion != null }
+    val loading = wasDrawn && icon.activeVersion != null && restyled == null
     val scale by animateFloatAsState(if (isSelected) 0.86f else 1f, motionSpec(Motion.settle()), label = "selected")
     val description = when {
         working -> stringResource(R.string.icon_working)
@@ -371,7 +374,7 @@ private fun SetIcon(
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             WipeIcon(
-                original = original,
+                original = original.takeUnless { loading },
                 restyled = restyled,
                 splitX = splitX,
                 modifier = Modifier

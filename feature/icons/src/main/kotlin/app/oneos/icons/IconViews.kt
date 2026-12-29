@@ -43,6 +43,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
 
+private const val WAITING_ALPHA = 0.08f
+
+private fun DrawScope.drawWaiting(color: Color) = drawRoundRect(color, cornerRadius = CornerRadius(size.width * 0.3f))
+
 private fun DrawScope.drawFitted(image: ImageBitmap) = drawImage(
     image = image,
     dstOffset = IntOffset.Zero,
@@ -53,11 +57,14 @@ private fun DrawScope.drawFitted(image: ImageBitmap) = drawImage(
 /**
  * Zeichnet links von [splitX] das Original und rechts davon das neue Icon.
  * [splitX] ist eine Position im Fenster, damit eine Linie durch alle Icons zugleich läuft.
+ * Fehlen beide Bilder, steht dort eine Platzhalterfläche.
  */
 @Composable
 fun WipeIcon(original: ImageBitmap?, restyled: ImageBitmap?, splitX: () -> Float, modifier: Modifier = Modifier) {
     var left by remember { mutableFloatStateOf(0f) }
+    val waiting = Theme.colors.ink.copy(alpha = WAITING_ALPHA)
     Canvas(modifier.onPlaced { left = it.positionInWindow().x }) {
+        if (original == null && restyled == null) drawWaiting(waiting)
         val boundary = if (restyled == null) size.width else (splitX() - left).coerceIn(0f, size.width)
         if (original != null && boundary > 0f) clipRect(right = boundary) { drawFitted(original) }
         if (restyled != null && boundary < size.width) clipRect(left = boundary) { drawFitted(restyled) }
@@ -66,9 +73,9 @@ fun WipeIcon(original: ImageBitmap?, restyled: ImageBitmap?, splitX: () -> Float
 
 @Composable
 fun IconImage(image: ImageBitmap?, modifier: Modifier = Modifier) {
-    val waiting = Theme.colors.ink.copy(alpha = 0.08f)
+    val waiting = Theme.colors.ink.copy(alpha = WAITING_ALPHA)
     Canvas(modifier) {
-        if (image != null) drawFitted(image) else drawRoundRect(waiting, cornerRadius = CornerRadius(size.width * 0.3f))
+        if (image != null) drawFitted(image) else drawWaiting(waiting)
     }
 }
 
