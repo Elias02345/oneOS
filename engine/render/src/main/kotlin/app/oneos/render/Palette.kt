@@ -16,21 +16,22 @@ data class Look(
     val accents: List<Int> = emptyList(),
     /** Grundfläche des Originals, wichtig für [Finish.ORIGINAL]. */
     val ground: Ground = Ground(brandColor, brandColor),
+    /** Das Symbol hebt sich schon durch die Wahl der Platte ab. */
+    internal val keepsSymbol: Boolean = false,
 ) {
     internal val isMulticolor: Boolean get() = accents.size >= 3
 
     /**
-     * Helle Symbole auf weißem Grund gehen unter. Das Symbol behält trotzdem seine Farben,
-     * stattdessen bekommt die Platte einen zarten Ton der Markenfarbe.
+     * Auf weißem Grund bleiben die Farben des Symbols immer unangetastet. Ist es selbst durchweg hell,
+     * bekommt stattdessen die Platte einen zarten Ton der Markenfarbe.
      */
     internal fun withVisibleGround(glyph: Glyph): Look {
-        val plate = OkColor.toLch(ground.top)
-        val lost = finish == Finish.ORIGINAL && plate.lightness > 0.90f && glyph.dominant.lightness > 0.82f &&
-            glyph.dominant.chroma < 0.06f
-        if (!lost) return this
+        if (finish != Finish.ORIGINAL || OkColor.toLch(ground.top).lightness <= 0.90f) return this
+        val pale = listOf(glyph.dominant, glyph.average).all { it.lightness > 0.84f && it.chroma < 0.06f }
+        if (!pale) return copy(keepsSymbol = true)
         val brand = OkColor.toLch(brandColor)
-        val tint = Lch(0.74f, brand.chroma.coerceAtMost(0.075f), brand.hue).toArgb()
-        return copy(ground = Ground(tint, tint))
+        val tint = Lch((glyph.dominant.lightness - 0.20f).coerceAtMost(0.74f), brand.chroma.coerceAtMost(0.075f), brand.hue).toArgb()
+        return copy(ground = Ground(tint, tint), keepsSymbol = true)
     }
 }
 

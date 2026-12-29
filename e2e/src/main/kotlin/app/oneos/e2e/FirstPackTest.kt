@@ -24,7 +24,6 @@ class FirstPackTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context: Context = instrumentation.context
     private val device = UiDevice.getInstance(instrumentation)
-    private val progress = By.text(Pattern.compile("\\d+ of \\d+ done"))
     private var shot = 0
 
     @Before
@@ -54,10 +53,7 @@ class FirstPackTest {
         find(By.text(Pattern.compile("Draw \\d+"))).click()
         capture("kosten")
         tap("Start drawing")
-        find(progress)
-        // Ist alles gezeichnet, bleibt nur noch das Pack als nächster Schritt.
-        assertThat(device.wait(Until.gone(progress), BATCH_TIMEOUT)).isTrue()
-        find(By.text("Build pack"))
+        find(By.text(Pattern.compile("(\\d+) of \\1 drawn, Original Glass")), BATCH_TIMEOUT)
         capture("set")
 
         redrawSingleIcon()
@@ -74,7 +70,7 @@ class FirstPackTest {
         device.executeShellCommand("am force-stop $APP")
         launch()
         find(By.text("Your set"))
-        find(By.text(Pattern.compile("\\d+ of \\d+ drawn, Original Glass")))
+        find(By.text(Pattern.compile("(\\d+) of \\1 drawn, Original Glass")))
         capture("neustart")
     }
 

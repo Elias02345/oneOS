@@ -133,6 +133,19 @@ class RenderTest {
     }
 
     @Test
+    fun `helles Symbol mit farbigen Teilen liegt auf Weiß und behält jede Farbe`() {
+        val sheet = canvas { x, y -> if (x !in 40..216 || y !in 40..216) 0 else if (y < 120) green else 0xFFE0E0E0.toInt() }
+        val glyph = checkNotNull(Glyph.prepare(sheet))
+        val icon = IconRenderer().render(glyph, Look(Finish.ORIGINAL, Material(), green, green, ground = Ground.WHITE), 192)
+
+        assertThat(OkColor.toLch(icon.pixels[96 * 192 + 20]).lightness).isGreaterThan(0.85f)
+        assertThat(ColorAnalysis.hueDistance(OkColor.toLch(icon.pixels[60 * 192 + 96]).hue, OkColor.toLch(green).hue)).isLessThan(10f)
+        val pale = OkColor.toLch(icon.pixels[120 * 192 + 96])
+        assertThat(pale.chroma).isLessThan(0.03f)
+        assertThat(pale.lightness).isGreaterThan(0.80f)
+    }
+
+    @Test
     fun `Grundfläche kommt vom Rand, Icons ohne Platte liegen auf Weiß`() {
         val framed = canvas { x, y -> if (x in 90..166 && y in 90..166) -1 else if (y < 128) green else 0xFF0B4A28.toInt() }
         val ground = Ground.of(framed, null)
