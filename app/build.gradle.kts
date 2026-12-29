@@ -1,6 +1,8 @@
 plugins {
     id("oneos.android.application")
     id("oneos.compose")
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -8,8 +10,14 @@ android {
 
     defaultConfig {
         applicationId = "app.oneos"
-        versionCode = providers.gradleProperty("oneos.versionCode").orNull?.toInt() ?: 1
-        versionName = providers.gradleProperty("oneos.versionName").orNull ?: "1.0.0"
+        val version = providers.gradleProperty("oneos.version").get()
+        val (major, minor, patch) = version.split('.').map(String::toInt)
+        versionCode = major * 10_000 + minor * 100 + patch
+        versionName = version
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     androidResources {
@@ -40,14 +48,43 @@ android {
     }
 }
 
+roborazzi {
+    outputDir.set(file("src/test/screenshots"))
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.graphicsMode", "NATIVE")
+    // Zeichnet über die Hardware-Pipeline, sonst fehlen Unschärfe und Lichtbrechung in den Bildern.
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+    maxHeapSize = "3g"
+}
+
 dependencies {
-    implementation(project(":device"))
+    implementation(project(":core:data"))
+    implementation(project(":core:design"))
+    implementation(project(":feature:icons"))
+    implementation(project(":feature:settings"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
 
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.truth)
+
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.junit)
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

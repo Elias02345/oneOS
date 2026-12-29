@@ -1,0 +1,72 @@
+name: Release
+
+# Legt Tag und Release an, sobald auf main eine Version steht, die es noch nicht gibt.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: APK veröffentlichen
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version prüfen
+        id: version
+        run: |
+          version=$(sed -n 's/^oneos.version=//p' gradle.properties)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "Release v$version gibt es schon."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.new == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.version.outputs.new == 'true'
+      - name: Release-Keystore bereitlegen
+        if: steps.version.outputs.new == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ONEOS_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            echo "ONEOS_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Kein Release-Keystore hinterlegt. Der öffentliche Entwicklungs-Keystore signiert die APK."
+          fi
+      - name: APK bauen
+        if: steps.version.outputs.new == 'true'
+        env:
+          ONEOS_KEYSTORE_PASSWORD: ${{ secrets.ONEOS_KEYSTORE_PASSWORD }}
+          ONEOS_KEY_ALIAS: ${{ secrets.ONEOS_KEY_ALIAS }}
+          ONEOS_KEY_PASSWORD: ${{ secrets.ONEOS_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease
+      - name: Signatur prüfen und veröffentlichen
+        if: steps.version.outputs.new == 'true'
+        run: |
+          version=${{ steps.version.outputs.version }}
+          apk="oneOS-$version.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
+          awk -v head="## $version" '$0 == head {found=1; next} /^## / {found=0} found' CHANGELOG.md > notes.md
+          gh release create "v$version" "$apk" --target "$GITHUB_SHA" --title "oneOS $version" --notes-file notes.md
+      - name: Keystore entfernen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"

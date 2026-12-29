@@ -1,6 +1,7 @@
 package app.oneos.render
 
 import app.oneos.model.Finish
+import app.oneos.model.Ground
 import app.oneos.model.Material
 import app.oneos.model.PixelImage
 import com.google.common.truth.Truth.assertThat
@@ -117,12 +118,42 @@ class RenderTest {
     }
 
     @Test
+    fun `helles Symbol auf Weiß behält seine Farben, die Platte bekommt einen Ton`() {
+        val amber = 0xFFF2B01E.toInt()
+        val sheet = canvas { x, y ->
+            if (x !in 60..196 || y !in 40..216) 0 else if (x in 100..150 && y in 130..180) amber else 0xFFF4F4F4.toInt()
+        }
+        val glyph = checkNotNull(Glyph.prepare(sheet))
+        val icon = IconRenderer().render(glyph, Look(Finish.ORIGINAL, Material(), amber, amber, ground = Ground.WHITE), 192)
+
+        assertThat(OkColor.toLch(icon.pixels[70 * 192 + 96]).lightness).isGreaterThan(0.88f)
+        val plate = OkColor.toLch(icon.pixels[96 * 192 + 20])
+        assertThat(plate.lightness).isLessThan(0.86f)
+        assertThat(ColorAnalysis.hueDistance(plate.hue, OkColor.toLch(amber).hue)).isLessThan(15f)
+    }
+
+    @Test
+    fun `helles Symbol mit farbigen Teilen liegt auf Weiß und behält jede Farbe`() {
+        val sheet = canvas { x, y -> if (x !in 40..216 || y !in 40..216) 0 else if (y < 120) green else 0xFFE0E0E0.toInt() }
+        val glyph = checkNotNull(Glyph.prepare(sheet))
+        val icon = IconRenderer().render(glyph, Look(Finish.ORIGINAL, Material(), green, green, ground = Ground.WHITE), 192)
+
+        assertThat(OkColor.toLch(icon.pixels[96 * 192 + 20]).lightness).isGreaterThan(0.85f)
+        assertThat(ColorAnalysis.hueDistance(OkColor.toLch(icon.pixels[60 * 192 + 96]).hue, OkColor.toLch(green).hue)).isLessThan(10f)
+        val pale = OkColor.toLch(icon.pixels[120 * 192 + 96])
+        assertThat(pale.chroma).isLessThan(0.03f)
+        assertThat(pale.lightness).isGreaterThan(0.80f)
+    }
+
+    @Test
     fun `Grundfläche kommt vom Rand, Icons ohne Platte liegen auf Weiß`() {
         val framed = canvas { x, y -> if (x in 90..166 && y in 90..166) -1 else if (y < 128) green else 0xFF0B4A28.toInt() }
         val ground = Ground.of(framed, null)
         assertThat(ground.top).isEqualTo(green)
         assertThat(ground.bottom).isEqualTo(0xFF0B4A28.toInt())
-        assertThat(Ground.of(disc(128, 128, 60), null)).isEqualTo(Ground.WHITE)
+        assertThat(Ground.of(disc(128, 128, 110), null)).isEqualTo(Ground.WHITE)
+        // Hintergrundebenen haben immer eine Fläche.
+        assertThat(Ground.of(disc(128, 128, 60), canvas { _, _ -> green })).isEqualTo(Ground(green, green))
     }
 
     @Test

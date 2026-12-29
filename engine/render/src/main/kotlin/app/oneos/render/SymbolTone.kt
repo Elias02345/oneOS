@@ -20,7 +20,7 @@ internal class SymbolTone(private val look: Look, private val average: Lch, priv
     private val ground = OkColor.toLch(look.ground.top)
 
     /** Falls das Bildmodell das Symbol in der Farbe des Grunds gezeichnet hat, wäre es sonst unsichtbar. */
-    private val standsOut: Boolean = run {
+    private val standsOut: Boolean = look.keepsSymbol || run {
         val lightness = abs(dominant.lightness - ground.lightness)
         val apart = ColorAnalysis.hueDistance(dominant.hue, ground.hue) > 50f && minOf(dominant.chroma, ground.chroma) > 0.08f
         lightness > 0.17f || apart || abs(dominant.chroma - ground.chroma) > 0.12f

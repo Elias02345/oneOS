@@ -1,27 +1,58 @@
 # oneOS
 
-Native Android-App, die App-Icons per Bildmodell neu zeichnet, mit einem einheitlichen Glasmaterial versieht und als Icon-Pack installiert. Zielgerät ist ein Samsung Galaxy ohne Root, angewendet wird das Pack in Samsungs Theme Park.
+Native Android-App, die App-Icons per Bildmodell remastert, mit einem einheitlichen Glasmaterial versieht und als Icon-Pack installiert. Zielgerät ist ein Samsung Galaxy ohne Root, angewendet wird das Pack in Samsungs Theme Park.
+
+## Leitlinie für die Icons
+
+Remastern, nicht neu gestalten. Der Standardstil behält Grundfarbe, Symbol und Symbolfarben des Originals und ändert nur das Material. Die Form ist der Squircle von One UI (`Material.ONE_UI_ROUNDNESS`), das Material ist Glas mit Lichtbrechung am Rand und Glanzkanten.
 
 ## Module
 
 | Modul | Art | Aufgabe |
 | --- | --- | --- |
-| `:app` | Android-App | Hülle: Activity, Navigation, Abhängigkeiten, Manifest |
-| `:core:model` | JVM | Gemeinsame Datentypen, etwa `LauncherKey` |
+| `:app` | Android-App | Hülle: Activity, Navigation, erster Start, Verdrahtung in `Screens.kt` |
+| `:feature:icons` | Android | Set, Detail, Proben, Stile, Pack, Batch-Dienst |
+| `:feature:settings` | Android | Einstellungen, Anbieter, QR-Kopplung |
+| `:core:design` | Android | Farben, Typografie, Glas, Bedienelemente |
+| `:core:data` | Android | Datenbank, Einstellungen, Zugangsdaten, Repositories, `AppGraph` |
+| `:core:model` | JVM | Gemeinsame Datentypen, Prompt-Vorlage, Stil-Datei |
+| `:device` | Android | Installierte Apps, Hintergrundbild, Keystore, Paketinstallation, Theme Park |
+| `:engine:generation` | JVM | Anbieter-Schnittstelle, OpenAI, Bridge, Offline-Test, `BatchRunner` |
+| `:engine:render` | JVM | Zeichnet aus einem Symbol das fertige Icon |
 | `:engine:pack` | JVM | Baut und signiert das Icon-Pack-APK |
-| `:device` | Android | Installierte Apps, Keystore, Paketinstallation |
+| `:e2e` | Test | Bedient die Release-App von außen |
+| `bridge/` | Node | Codex-Bridge, eigene Anleitung in `bridge/README.md` |
 | `build-logic` | Gradle | Convention-Plugins für die Android-Module |
 
-Abhängigkeiten zeigen nur nach unten: `:app` → Funktionen → `:device`, `:engine:*` → `:core:model`. Alles, was kein Android braucht, liegt in JVM-Modulen.
+Abhängigkeiten zeigen nur nach unten: `:app` → `:feature:*` → `:core:data`, `:core:design` → `:device`, `:engine:*` → `:core:model`. Features kennen einander nicht. Alles, was kein Android braucht, liegt in JVM-Modulen. Ein neuer Bereich der Suite wird ein eigenes `:feature:*`-Modul und ein Eintrag in der Tab-Leiste.
 
 ## Befehle
 
 ```bash
-./gradlew assembleDebug                      # App bauen
-./gradlew test testDebugUnitTest             # Unit-Tests
-./gradlew lintDebug                          # Lint, Warnungen sind Fehler
-./gradlew :app:connectedDebugAndroidTest     # Emulator- und Gerätetests
+./gradlew assembleDebug                          # App bauen
+./gradlew test testDebugUnitTest                 # Unit-Tests
+./gradlew :app:verifyRoborazziDebug              # Screenshots vergleichen
+./gradlew :app:recordRoborazziDebug              # Screenshots neu aufnehmen, danach ansehen
+./gradlew lintDebug                              # Lint, Warnungen sind Fehler
+./gradlew :app:connectedDebugAndroidTest         # Gerätetests für Pack und Keystore
+./gradlew :e2e:connectedReleaseAndroidTest       # Kompletter Weg vom ersten Start bis zum Pack
+cd bridge && npm test                            # Codex-Bridge
 ```
+
+## Icons
+
+- Ein Icon ist über `LauncherKey` (Paket und Activity) eindeutig, weil eine App mehrere Launcher-Einträge haben kann.
+- `LauncherAppSource` liest Icons direkt aus den Ressourcen der App. Über den Launcher käme nach dem Anwenden das eigene Pack zurück.
+- Das Bildmodell zeichnet nur das Symbol auf transparentem Grund. `IconRenderer` rechnet Platte, Verlauf, Schatten, Brechung und Kantenlicht. Vorschau und Pack nutzen denselben Code.
+- Farben werden in OKLCH gerechnet (`OkColor`). Neue Grundtöne kommen in `Finish`, `Palette` und `SymbolTone`.
+- `GlyphInspector` verwirft leere, abgeschnittene und deckende Bilder. Der `BatchRunner` zeichnet sie einmal neu.
+- Versionen gehören zum Icon, nicht zum Stil. Ein Stilwechsel braucht deshalb keine neue Generierung.
+
+## Batch
+
+- `BatchRepository` hält den Stand in Room, `BatchWorker` arbeitet ihn ab. Der Datenbankstand entscheidet, ob weitergemacht wird: Pause und Abbruch ändern nur ihn.
+- `GenerationProblem.stopsBatch` trennt Ursachen, die alle Icons treffen, von Fehlern einzelner Icons.
+- Proben (`BatchKind.SAMPLE`) werden erst mit der Freigabe aktiv. Ändern sich Prompt oder Referenzbilder, verlangt der nächste Batch neue Proben.
 
 ## Icon-Pack
 
@@ -29,13 +60,23 @@ Abhängigkeiten zeigen nur nach unten: `:app` → Funktionen → `:device`, `:en
 - `appfilter.xml` und `drawable.xml` stehen als kompilierte Ressource und als Klartext-Asset im Pack, weil Launcher unterschiedlich lesen.
 - Paketname ist `app.oneos.iconpack`. Er steht auch in den `queries` von `:device`.
 - Der Signaturschlüssel liegt im Android Keystore und überlebt keine Neuinstallation. `InstalledPacks.state` meldet dann `ForeignKey`, und das alte Pack muss vor der Installation entfernt werden.
-- Jedes Icon ist über `LauncherKey` (Paket und Activity) zugeordnet.
+
+## Oberfläche
+
+- Nur Compose Foundation mit eigenen Bausteinen aus `:core:design`, kein Material.
+- `GlassStage` trennt Inhalt und schwebende Ebene. Glas gehört nur in `overlay`, dort bricht es den Inhalt darunter. Ohne Laufzeit-Shader bleibt Unschärfe, bei reduzierter Transparenz eine deckende Fläche.
+- Ansichten bekommen Zustand und Aktionen als Parameter und kennen kein ViewModel. So lassen sie sich in `ScreenshotTest` zeichnen.
+- Jede neue Ansicht bekommt Screenshots in Hell und Dunkel. Ein grüner Vergleich ersetzt nicht das Ansehen.
+- Die Oberfläche behauptet nie, Icons seien angewendet. Die App kann das nicht wissen.
 
 ## Konventionen
 
-- Kotlin, Oberfläche nur mit Compose. Versionen stehen ausschließlich in `gradle/libs.versions.toml`.
-- Sichtbare Texte liegen in `values` (Englisch) und `values-de` (Deutsch), nie im Code.
+- Versionen stehen ausschließlich in `gradle/libs.versions.toml`.
+- Sichtbare Texte liegen in `values` (Englisch) und `values-de` (Deutsch), nie im Code. Meldungen nennen Ursache und nächsten Schritt.
 - Kommentare erklären das Warum. Dokumentation, Code und README enthalten keine Entstehungsnotizen.
 - Kein `QUERY_ALL_PACKAGES`. Sichtbarkeit anderer Apps läuft über `queries`.
-- Schlüssel und Tokens dürfen nie in Logs, Backups, Fehlermeldungen oder ins Repository. `signing/development.jks` ist ein öffentlicher Entwicklungs-Keystore.
-- Die Oberfläche behauptet nie, Icons seien angewendet. Die App kann das nicht wissen.
+- Schlüssel und Tokens dürfen nie in Logs, Backups, Fehlermeldungen oder ins Repository. `GenerationException` enthält deshalb keinen Text der Gegenstelle. `signing/development.jks` ist ein öffentlicher Entwicklungs-Keystore.
+
+## Release
+
+Neue Version in `gradle.properties` (`oneos.version`) und Abschnitt in `CHANGELOG.md`. Nach dem Merge auf `main` legt `release.yml` Tag, Release und APK an.

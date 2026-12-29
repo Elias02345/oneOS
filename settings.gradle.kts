@@ -8,6 +8,8 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Maven Central drosselt die Rechner von GitHub Actions. Google spiegelt dieselben Dateien.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -17,6 +19,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }
@@ -24,9 +27,13 @@ dependencyResolutionManagement {
 rootProject.name = "oneOS"
 
 include(":app")
+include(":core:data")
 include(":core:design")
 include(":core:model")
 include(":engine:generation")
 include(":engine:render")
 include(":engine:pack")
+include(":feature:icons")
+include(":feature:settings")
 include(":device")
+include(":e2e")

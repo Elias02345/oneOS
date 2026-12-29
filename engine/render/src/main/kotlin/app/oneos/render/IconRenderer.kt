@@ -23,6 +23,10 @@ class IconRenderer {
 
     fun render(glyph: Glyph, look: Look, size: Int): PixelImage {
         require(size >= 32) { "Icon ist zu klein: $size" }
+        return draw(glyph, look.withVisibleGround(glyph), size)
+    }
+
+    private fun draw(glyph: Glyph, look: Look, size: Int): PixelImage {
         val shape = shape(size, look.material.roundness)
         val palette = Palette.of(look)
         val scene = Scene(size)
