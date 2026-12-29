@@ -51,6 +51,7 @@ import app.oneos.design.motionSpec
 import app.oneos.icons.IconImage
 import app.oneos.icons.R
 import app.oneos.icons.rememberStyled
+import app.oneos.model.Finish
 
 class PackActions(
     val back: () -> Unit = {},
@@ -162,6 +163,9 @@ private fun BuildContent(state: PackState, actions: PackActions) {
                 enabled = count > 0 && !foreign && state.mayInstall,
             )
             SecondaryButton(stringResource(R.string.pack_export), actions.export, Modifier.fillMaxWidth(), icon = Glyphs.Export, enabled = count > 0)
+            if (state.style.finish == Finish.TONAL) {
+                Text(stringResource(R.string.pack_tonal), style = Theme.type.caption, color = Theme.colors.inkSoft)
+            }
         }
     }
     if (state.installed is InstalledPackState.Updatable && step !is PackStep.Building && step != PackStep.Confirming) {

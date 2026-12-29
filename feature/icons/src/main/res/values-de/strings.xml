@@ -169,6 +169,7 @@
     <string name="pack_update">Pack aktualisieren</string>
     <string name="pack_export">Als APK sichern</string>
     <string name="pack_label">oneOS Icons</string>
+    <string name="pack_tonal">Dieser Stil nimmt seine Farbe aus dem Hintergrundbild. Baue das Pack neu, wenn du es wechselst.</string>
     <string name="pack_building">Icon %1$d von %2$d</string>
     <string name="pack_confirming">Bestätige die Installation im Systemdialog.</string>
     <string name="pack_exported">APK gesichert</string>

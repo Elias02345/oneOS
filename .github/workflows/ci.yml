@@ -27,10 +27,10 @@ jobs:
       - name: Lint
         run: ./gradlew lintDebug
       - name: Unit-Tests und Screenshot-Vergleich
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./gradlew test testDebugUnitTest :app:verifyRoborazziDebug --continue
       - name: Build
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./gradlew assembleDebug assembleRelease
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -67,7 +67,7 @@ jobs:
           disable-animations: true
           script: ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest --continue
       - name: TEMP Bilder ins Log
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           pip install -q pillow
           python3 - <<'PY'
@@ -84,10 +84,10 @@ jobs:
                   print(f"BILD {path.name} {data[index:index + 4000]}")
           PY
       - name: Ergebnisse zählen
-        if: always()
+        if: ${{ !cancelled() }}
         run: python3 .github/scripts/device-test-summary.py 7
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: emulator-reports
           path: |
@@ -123,7 +123,7 @@ jobs:
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8787/v1/status)" = 401
           curl -sk --fail -H "Authorization: Bearer $token" https://localhost:8787/v1/status | tee status.json
           grep -q '"codex":"login_required"' status.json
-      - if: always()
+      - if: ${{ !cancelled() }}
         run: docker compose down -v
         env:
           BRIDGE_ADDRESS: https://localhost:8787
