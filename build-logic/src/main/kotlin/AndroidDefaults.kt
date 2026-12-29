@@ -12,7 +12,9 @@ internal fun VersionCatalog.int(name: String): Int = findVersion(name).get().req
 
 /** Einstellungen, die für App und Bibliotheken gleich sind. */
 internal fun Project.configureAndroid(extension: CommonExtension) = with(extension) {
-    compileSdk = catalog.int("compileSdk")
+    compileSdk {
+        version = release(catalog.int("compileSdk")) { minorApiLevel = catalog.int("compileSdkMinor") }
+    }
     defaultConfig.minSdk = catalog.int("minSdk")
     defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     compileOptions.sourceCompatibility = JavaVersion.VERSION_17
