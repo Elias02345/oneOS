@@ -27,8 +27,8 @@ class BridgeProviderTest {
     @After
     fun stop() = server.close()
 
-    private fun pairing(fingerprint: String = fingerprint()) =
-        checkNotNull(BridgePairing.create("https://${server.hostName}:${server.port}", token, fingerprint))
+    private fun pairing(fingerprint: String = fingerprint(), host: String = server.hostName) =
+        checkNotNull(BridgePairing.create("https://$host:${server.port}", token, fingerprint))
 
     private fun fingerprint() = MessageDigest.getInstance("SHA-256").digest(certificate.certificate.encoded)
         .joinToString("") { "%02x".format(it) }
@@ -71,7 +71,10 @@ class BridgeProviderTest {
 
     @Test
     fun `fremdes Zertifikat wird abgelehnt`() {
-        assertThat(failure(provider(pairing("0".repeat(64)))).problem).isEqualTo(GenerationProblem.BRIDGE_UNTRUSTED)
+        for (host in listOf(server.hostName, "127.0.0.1")) {
+            val failure = failure(provider(pairing("0".repeat(64), host)))
+            assertThat(failure.problem).isEqualTo(GenerationProblem.BRIDGE_UNTRUSTED)
+        }
         assertThat(server.requestCount).isEqualTo(0)
     }
 

@@ -106,10 +106,12 @@ class BridgeProvider(
                 }
                 read(response)
             }
-        } catch (_: SSLException) {
-            throw GenerationException(GenerationProblem.BRIDGE_UNTRUSTED)
         } catch (error: IOException) {
-            throw GenerationException(error.toProblem(unreachable = GenerationProblem.BRIDGE_UNREACHABLE))
+            // Bei mehreren Adressen steckt der Zertifikatsfehler unter Umständen hinter einem Verbindungsfehler.
+            val untrusted = (listOf(error) + error.suppressed).any { it is SSLException }
+            throw GenerationException(
+                if (untrusted) GenerationProblem.BRIDGE_UNTRUSTED else error.toProblem(GenerationProblem.BRIDGE_UNREACHABLE),
+            )
         }
     }
 
