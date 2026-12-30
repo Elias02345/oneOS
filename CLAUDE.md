@@ -44,6 +44,8 @@ cd bridge && npm test                            # Codex-Bridge
 - Ein Icon ist über `LauncherKey` (Paket und Activity) eindeutig, weil eine App mehrere Launcher-Einträge haben kann.
 - `LauncherAppSource` liest Icons direkt aus den Ressourcen der App. Über den Launcher käme nach dem Anwenden das eigene Pack zurück.
 - Das Bildmodell zeichnet nur das Symbol auf transparentem Grund. `IconRenderer` rechnet Platte, Verlauf, Schatten, Brechung und Kantenlicht. Vorschau und Pack nutzen denselben Code.
+- Durchsichtigkeit steckt im Alphakanal. Das Hintergrundbild kennt die App nicht, deshalb kann ein Icon es tönen, aber nicht brechen. Gebrochen wird nur, was im Icon selbst liegt: Platte, zweite Scheibe (`Stack`) und Kante.
+- Neue Felder in `Material` brauchen einen Standardwert, der gespeicherte Stile unverändert lässt.
 - Farben werden in OKLCH gerechnet (`OkColor`). Neue Grundtöne kommen in `Finish`, `Palette` und `SymbolTone`.
 - `GlyphInspector` verwirft leere, abgeschnittene und deckende Bilder. Der `BatchRunner` zeichnet sie einmal neu.
 - Versionen gehören zum Icon, nicht zum Stil. Ein Stilwechsel braucht deshalb keine neue Generierung.
@@ -74,7 +76,11 @@ cd bridge && npm test                            # Codex-Bridge
 ## Oberfläche
 
 - Nur Compose Foundation mit eigenen Bausteinen aus `:core:design`, kein Material.
-- `GlassStage` trennt Inhalt und schwebende Ebene. Glas gehört nur in `overlay`, dort bricht es den Inhalt darunter. Ohne Laufzeit-Shader bleibt Unschärfe, bei reduzierter Transparenz eine deckende Fläche.
+- `GlassStage` trennt Inhalt und schwebende Ebene. In `overlay` bricht Glas den Inhalt darunter. Bedienelemente im Inhalt sind ebenfalls aus Glas, brechen aber nur ihre eigene Spur.
+- `Liquid` lässt eine Fläche auf Berührung reagieren, `LiquidTrack` und `Droplet` tragen Tab-Leiste, Umschalter, Schalter und Regler, `LiquidSwap` tauscht schwebendes Glas aus. Neue Bedienelemente nutzen diese Bausteine statt eigener Animationen.
+- Bewegungswerte werden nur beim Zeichnen gelesen, nie in der Komposition. Sonst reicht die Zeit für 120 Bilder pro Sekunde nicht.
+- Seiten zeichnen ihren Grund mit `pageGround`.
+- Ohne Laufzeit-Shader bleibt Unschärfe, bei reduzierter Transparenz eine deckende Fläche.
 - Ansichten bekommen Zustand und Aktionen als Parameter und kennen kein ViewModel. So lassen sie sich in `ScreenshotTest` zeichnen.
 - Jede neue Ansicht bekommt Screenshots in Hell und Dunkel. Ein grüner Vergleich ersetzt nicht das Ansehen.
 - Die Oberfläche behauptet nie, Icons seien angewendet. Die App kann das nicht wissen.

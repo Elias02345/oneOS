@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -83,7 +84,7 @@ fun BoxScope.Sheet(
     var height by remember { mutableIntStateOf(1) }
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val opening = motionSpec(Motion.settle<Float>())
+    val opening = motionSpec(Motion.liquid<Float>())
     val closing = motionSpec(Motion.quick<Float>())
 
     LaunchedEffect(visible) {
@@ -133,7 +134,17 @@ fun BoxScope.Sheet(
             .widthIn(max = 560.dp)
             .fillMaxWidth()
             .heightIn(max = maxHeight)
-            .glass(RoundedCornerShape(SheetRadius), GlassWeight.SHEET)
+            .glass(
+                RoundedCornerShape(SheetRadius),
+                GlassWeight.SHEET,
+                // Beim Öffnen und Wegziehen ist das Glas schmaler. Über den Anschlag gezogen dehnt es sich nach oben.
+                layer = {
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    val away = offset.value.coerceIn(0f, 1f)
+                    scaleX = 1f - 0.10f * away
+                    scaleY = 1f - 0.04f * away + (-offset.value).coerceIn(0f, 0.2f) * 0.9f
+                },
+            )
             // Tippen auf freie Stellen darf das Sheet nicht schließen.
             .clickable(interactionSource = null, indication = null) {}
             .draggable(
@@ -155,7 +166,7 @@ fun BoxScope.Sheet(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 22.dp),
         ) {
             Text(title, style = Theme.type.title)
-            content()
+            OnGlass { content() }
         }
     }
 }

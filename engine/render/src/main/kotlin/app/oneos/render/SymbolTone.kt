@@ -1,12 +1,15 @@
 package app.oneos.render
 
 import app.oneos.model.Finish
+import app.oneos.model.Material
 import kotlin.math.abs
 
 /** Passt die Farben eines Symbols an die Platte an, ohne seinen Farbton zu verlieren. */
 internal class SymbolTone(private val look: Look, private val average: Lch, private val dominant: Lch) {
-    private val tonalHue = OkColor.toLch(look.wallpaperColor).let { color ->
-        Lch(0f, if (color.chroma < OkColor.NEUTRAL) 0.006f else 0.055f, color.hue)
+    private val tonalHue = if (look.finish == Finish.TINTED) {
+        Lch(0f, 0.018f, Material.TINT_HUE)
+    } else {
+        OkColor.toLch(look.wallpaperColor).let { color -> Lch(0f, if (color.chroma < OkColor.NEUTRAL) 0.006f else 0.055f, color.hue) }
     }
     private val turn = look.material.hue
     private val neutral = average.chroma < OkColor.NEUTRAL
@@ -38,11 +41,14 @@ internal class SymbolTone(private val look: Look, private val average: Lch, priv
             Finish.CLEAR -> when {
                 wearsBrand -> colorize(color, 0.58f)
                 // Weiß auf klarem Glas wäre unsichtbar.
-                pale && brand.chroma < OkColor.NEUTRAL -> color.copy(lightness = 1.18f - color.lightness)
+                pale && brand.chroma < OkColor.NEUTRAL -> color.copy(lightness = 1.18f - color.lightness).let {
+                    // Fast unsichtbares Glas liegt auf hellen und dunklen Hintergründen, darum rückt Schwarz zur Mitte.
+                    it.copy(lightness = it.lightness + (0.58f - it.lightness) * ((look.transparency - 0.5f) / 0.35f).coerceIn(0f, 1f))
+                }
                 else -> settle(color)
             }
-            Finish.TONAL -> Lch(
-                (0.86f + (color.lightness - average.lightness) * 0.45f).coerceIn(0.58f, 0.98f),
+            Finish.TONAL, Finish.TINTED -> Lch(
+                ((if (look.finish == Finish.TINTED) 0.95f else 0.86f) + (color.lightness - average.lightness) * 0.45f).coerceIn(0.58f, 0.985f),
                 tonalHue.chroma,
                 OkColor.normalizeHue(tonalHue.hue + turn),
             )

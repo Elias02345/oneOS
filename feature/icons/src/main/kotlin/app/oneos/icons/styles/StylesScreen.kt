@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.oneos.data.IconEntity
 import app.oneos.design.CapsuleShape
+import app.oneos.design.pageGround
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyph
@@ -65,7 +66,7 @@ fun StylesScreen(
         modifier = modifier.fillMaxSize(),
         content = {
             LazyColumn(
-                Modifier.fillMaxSize().background(Theme.colors.ground),
+                Modifier.fillMaxSize().pageGround(),
                 contentPadding = PaddingValues(
                     start = 18.dp,
                     end = 18.dp,

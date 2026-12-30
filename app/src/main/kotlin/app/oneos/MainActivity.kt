@@ -18,6 +18,7 @@ import app.oneos.data.GraphOwner
 import app.oneos.data.SceneryKind
 import app.oneos.design.GlassSettings
 import app.oneos.design.OneOsTheme
+import app.oneos.icons.toGradient
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val settings by graph.settings.settings.collectAsStateWithLifecycle(null)
+            val tones by graph.wallpaper.tones.collectAsStateWithLifecycle(null)
             val current = settings ?: return@setContent
             val dark = when (current.appearance) {
                 Appearance.SYSTEM -> isSystemInDarkTheme()
@@ -45,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(bars, bars)
                 window.isNavigationBarContrastEnforced = false
             }
-            OneOsTheme(dark, GlassSettings(current.glassTint, current.reduceTransparency)) {
+            OneOsTheme(dark, GlassSettings(current.glassTint, current.reduceTransparency), tones?.toGradient()) {
                 OneOsApp(graph, startWithOnboarding = !current.onboarded)
             }
         }

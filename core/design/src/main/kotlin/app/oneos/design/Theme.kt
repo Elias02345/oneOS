@@ -91,15 +91,20 @@ object Theme {
 fun OneOsTheme(
     dark: Boolean = isSystemInDarkTheme(),
     glass: GlassSettings = GlassSettings(),
+    /** Farben des Hintergrundbilds. Sie liegen als leiser Schimmer hinter jeder Ansicht. */
+    ambience: Scenery.Gradient? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = if (dark) DarkColors else LightColors
     val selection = TextSelectionColors(handleColor = colors.accent, backgroundColor = colors.accent.copy(alpha = 0.28f))
+    val calm = rememberReducedMotion()
     CompositionLocalProvider(
         LocalColors provides colors,
         LocalType provides Typography(),
         LocalGlass provides GlassEnvironment(backdrop = null, mode = rememberGlassMode(glass), tint = glass.tint),
-        LocalReducedMotion provides rememberReducedMotion(),
+        LocalReducedMotion provides calm,
+        LocalLight provides rememberLight(calm),
+        LocalAmbience provides ambience,
         LocalIndication provides PressIndication,
         LocalTextSelectionColors provides selection,
         content = content,

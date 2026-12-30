@@ -1,0 +1,235 @@
+package app.oneos.design
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Bewegliches Stück Glas auf einer Spur. In Ruhe ist es eine ruhige Fläche, angefasst oder unterwegs wird es zur
+ * klaren Linse und dehnt sich mit dem Tempo.
+ */
+@Stable
+internal class Droplet(
+    initial: Float,
+    private val scope: CoroutineScope,
+    private val calm: Boolean,
+    /** Tempo in Spur-Einheiten je Sekunde, bei dem die Dehnung voll ist. */
+    private val pace: Float,
+) {
+    private val travel = Animatable(initial)
+    private val hold = Animatable(0f)
+
+    val position: Float get() = travel.value
+    val target: Float get() = travel.targetValue
+
+    /** 0 in Ruhe, 1 angefasst. Auch unterwegs hebt sich das Glas ein Stück ab. */
+    val lift: Float get() = if (calm) 0f else maxOf(hold.value, (abs(travel.value - travel.targetValue) * 1.6f).coerceAtMost(0.85f))
+
+    /** Dehnung in Bewegungsrichtung, 0 bis 1. */
+    val stretch: Float get() = if (calm) 0f else (abs(travel.velocity) / pace).coerceAtMost(1f)
+
+    fun grab() {
+        scope.launch { hold.animateTo(1f, Motion.swell()) }
+    }
+
+    fun letGo() {
+        scope.launch { hold.animateTo(0f, Motion.liquid()) }
+    }
+
+    /** Folgt dem Finger mit etwas Trägheit, daraus entsteht die Dehnung. */
+    fun drag(to: Float) {
+        scope.launch { if (calm) travel.snapTo(to) else travel.animateTo(to, Motion.follow()) }
+    }
+
+    fun settle(at: Float) {
+        scope.launch { if (calm) travel.snapTo(at) else travel.animateTo(at, Motion.liquid()) }
+    }
+
+    fun GraphicsLayerScope.deform(growX: Float, growY: Float) {
+        val lift = lift
+        scaleX = 1f + growX * lift + 0.22f * stretch
+        scaleY = 1f + growY * lift - 0.16f * stretch
+    }
+}
+
+@Composable
+internal fun rememberDroplet(initial: Float, pace: Float = 14f): Droplet {
+    val scope = rememberCoroutineScope()
+    val calm = reducedMotion
+    return remember(scope, calm) { Droplet(initial, scope, calm, pace) }
+}
+
+/** Zeichnet den Tropfen. [backdrop] ist, was durch ihn zu sehen ist, [rest] seine Farbe in Ruhe. */
+@Composable
+internal fun Modifier.droplet(
+    droplet: Droplet,
+    backdrop: Backdrop,
+    shape: CornerBasedShape,
+    rest: Color,
+    growX: Float,
+    growY: Float,
+    shadow: Boolean = true,
+): Modifier {
+    val dark = Theme.colors.isDark
+    val refractive = LocalGlass.current.mode == GlassMode.REFRACTIVE
+    val light = LocalLight.current
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            val lift = droplet.lift
+            // In Ruhe bleibt der Inhalt scharf und unverzerrt, sonst wäre Schrift darunter schwer zu lesen.
+            if (refractive && lift > 0.02f) lens(10.dp.toPx() * lift, 13.dp.toPx() * lift, depthEffect = true, chromaticAberration = true)
+        },
+        highlight = { Highlight.Default.copy(alpha = 0.25f + 0.75f * droplet.lift, style = light.style()) },
+        shadow = {
+            if (!shadow) null else {
+                Shadow(radius = 6.dp + 8.dp * droplet.lift, offset = DpOffset(0.dp, 2.dp), color = Color.Black.copy(alpha = if (dark) 0.30f else 0.15f))
+            }
+        },
+        innerShadow = { InnerShadow(radius = 4.dp, offset = DpOffset(0.dp, 1.dp), color = Color.Black.copy(alpha = 0.16f * droplet.lift)) },
+        layerBlock = { with(droplet) { deform(growX, growY) } },
+        onDrawSurface = { drawRect(rest, alpha = 1f - 0.92f * droplet.lift.coerceIn(0f, 1f)) },
+    )
+}
+
+/**
+ * Auswahl mit wanderndem Tropfen, Grundlage für Tab-Leiste und Umschalter. Tippen wählt, Ziehen nimmt den Tropfen mit.
+ *
+ * Die Einträge gibt es zweimal: sichtbar in Ruhefarbe und verborgen in der Farbe der Auswahl.
+ * Nur der Tropfen zeigt die zweite Fassung, deshalb färbt sich der Inhalt genau dort um, wo er gerade ist.
+ */
+@Composable
+internal fun LiquidTrack(
+    count: Int,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    dropletShape: CornerBasedShape,
+    dropletColor: Color,
+    role: Role,
+    inset: Dp,
+    modifier: Modifier = Modifier,
+    /** Untergrund der Spur, wie er durch den Tropfen erscheint. */
+    base: Backdrop,
+    growX: Float,
+    growY: Float,
+    /** Der Tropfen liegt sichtbar auf der Spur und wirft auch in Ruhe Schatten. */
+    raised: Boolean,
+    track: @Composable BoxScope.() -> Unit,
+    item: @Composable (index: Int, active: Boolean) -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val droplet = rememberDroplet(selected.toFloat())
+    val choose by rememberUpdatedState(onSelect)
+    val current by rememberUpdatedState(selected)
+    LaunchedEffect(selected, droplet) { droplet.settle(selected.toFloat()) }
+    val chosen = rememberLayerBackdrop()
+    // Angehoben verliert der Tropfen seine Farbe und wird zur klaren Linse.
+    val fill = rememberCanvasBackdrop { drawRect(dropletColor, alpha = 1f - 0.72f * droplet.lift.coerceIn(0f, 1f)) }
+    val scene = rememberCombinedBackdrop(base, fill, chosen)
+
+    BoxWithConstraints(
+        modifier.pointerInput(count, droplet) {
+            fun cell() = (size.width - 2 * inset.toPx()) / count
+            fun at(x: Float) = ((x - inset.toPx()) / cell() - 0.5f).coerceIn(0f, count - 1f)
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val onDroplet = abs(at(down.position.x) - droplet.position) < 0.6f
+                if (onDroplet) droplet.grab()
+                try {
+                    val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                    droplet.grab()
+                    var last = droplet.target.roundToInt()
+                    fun follow(x: Float) {
+                        droplet.drag(at(x))
+                        val next = at(x).roundToInt()
+                        if (next != last) haptics.select()
+                        last = next
+                    }
+                    follow(slop.position.x)
+                    horizontalDrag(slop.id) { change ->
+                        change.consume()
+                        follow(change.position.x)
+                    }
+                    droplet.settle(last.toFloat())
+                    if (last != current) choose(last)
+                } finally {
+                    droplet.letGo()
+                }
+            }
+        },
+    ) {
+        track()
+        val cell = (maxWidth - inset * 2) / count
+        Box(Modifier.fillMaxSize().alpha(0f).layerBackdrop(chosen).padding(inset).clearAndSetSemantics {}) {
+            Row(Modifier.fillMaxSize()) { repeat(count) { Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { item(it, true) } } }
+        }
+        Row(Modifier.fillMaxSize().padding(inset).selectableGroup(), Arrangement.Start) {
+            repeat(count) { index ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().selectable(index == selected, interactionSource = null, indication = null, role = role) {
+                        if (index != selected) haptics.select()
+                        onSelect(index)
+                    },
+                    Alignment.Center,
+                ) { item(index, false) }
+            }
+        }
+        Box(
+            Modifier
+                .padding(inset)
+                .offset { IntOffset((cell.toPx() * droplet.position).roundToInt(), 0) }
+                .width(cell)
+                .fillMaxHeight()
+                .droplet(droplet, scene, dropletShape, Color.Transparent, growX, growY, shadow = raised),
+        )
+    }
+}

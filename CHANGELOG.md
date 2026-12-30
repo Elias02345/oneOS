@@ -1,5 +1,25 @@
 # Änderungen
 
+## 1.2.0
+
+Icons:
+
+- Durchsichtiges Glas für jeden Stil, stufenlos einstellbar. Das Hintergrundbild scheint durch, dunkles Glas nimmt dadurch von selbst seinen Ton an
+- Symbole aus Glas, von deckend bis klar
+- Geschichtetes Glas: eine aufgesetzte oder eine versetzte zweite Scheibe
+- Glas in einer frei gewählten Farbe
+- Vier neue Stile: Rauchglas, Wasserklar, Farbglas und Schichtglas
+- Vorschau im Editor auf hellem, dunklem und buntem Hintergrund
+
+Oberfläche:
+
+- Liquid Glass in der ganzen App. Knöpfe schwellen unter dem Finger an, leuchten und federn nach
+- Tab-Leiste, Umschalter, Schalter und Regler haben einen Tropfen, der sich ziehen lässt und dabei zur Linse wird
+- Glanzkanten wandern mit, wenn sich das Handy neigt
+- Farben des Hintergrundbilds schimmern hinter jeder Ansicht
+
+Gezeichnete Symbole bleiben erhalten, für die neuen Stile ist keine neue Zeichnung nötig.
+
 ## 1.1.0
 
 - Anmeldung mit ChatGPT direkt auf dem Handy: Code kopieren, im Browser bestätigen, fertig. Ohne Schlüssel und ohne Heimserver

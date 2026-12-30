@@ -27,7 +27,7 @@ Nötig ist Android 12 oder neuer. Zum Anwenden der Icons braucht ein Galaxy das 
    | [Codex-Bridge](bridge/README.md) | Eigener Heimserver mit angemeldetem Codex | wie ChatGPT |
    | Offline-Test | Keiner, ohne KI und ohne Netz | |
 
-2. **Stil wählen.** Das Bildmodell zeichnet nur das Symbol. Platte, Glas, Licht und Schatten rechnet die App selbst, deshalb lassen sie sich jederzeit ändern, ohne neu zu zeichnen.
+2. **Stil wählen.** Das Bildmodell zeichnet nur das Symbol. Platte, Glas, Licht und Schatten rechnet die App selbst, deshalb lassen sie sich jederzeit ändern, ohne neu zu zeichnen: Transparenz, Farbe, Symbole aus Glas und mehrere Scheiben übereinander. Durch transparentes Glas scheint das Hintergrundbild des Homescreens.
 3. **Proben ansehen.** Drei Icons zeigen, ob der Stil passt. Danach zeichnet der Batch den Rest im Hintergrund, mit Kostenschätzung und Limit.
 4. **Pack bauen.** Die App baut, signiert und installiert das Icon-Pack und zeigt den Weg durch Theme Park.
 

@@ -21,6 +21,8 @@ data class Look(
 ) {
     internal val isMulticolor: Boolean get() = accents.size >= 3
 
+    internal val transparency: Float get() = material.transparency ?: finish.transparency
+
     /**
      * Auf weißem Grund bleiben die Farben des Symbols immer unangetastet. Ist es selbst durchweg hell,
      * bekommt stattdessen die Platte einen zarten Ton der Markenfarbe.
@@ -42,8 +44,6 @@ internal class Palette(
     /** Widerschein am unteren Rand. */
     val bounce: Lch,
     val rim: Lch,
-    val alphaTop: Float = 1f,
-    val alphaBottom: Float = 1f,
     val shadow: Float,
     val symbolScale: Float = 1f,
     /** Farben der vier Ecken im Uhrzeigersinn ab links oben, nur für [Finish.SOFT]. */
@@ -52,7 +52,11 @@ internal class Palette(
     companion object {
         fun of(look: Look): Palette {
             val shift = look.material.brightness
-            val source = OkColor.toLch(if (look.finish == Finish.TONAL) look.wallpaperColor else look.brandColor)
+            val source = when (look.finish) {
+                Finish.TONAL -> OkColor.toLch(look.wallpaperColor)
+                Finish.TINTED -> Lch(0.6f, 0.13f, Material.TINT_HUE)
+                else -> OkColor.toLch(look.brandColor)
+            }
             val neutral = source.chroma < OkColor.NEUTRAL
             val hue = OkColor.normalizeHue(source.hue + look.material.hue)
 
@@ -98,8 +102,6 @@ internal class Palette(
                         bottom = tone(0.90f, chroma * 1.6f),
                         bounce = tone(0.95f, if (neutral) 0f else 0.045f),
                         rim = Lch(1f, 0f, 0f),
-                        alphaTop = 0.72f,
-                        alphaBottom = 0.48f,
                         shadow = 0.16f,
                     )
                 }
@@ -114,6 +116,14 @@ internal class Palette(
                         shadow = 0.34f,
                     )
                 }
+
+                Finish.TINTED -> Palette(
+                    top = tone(0.66f, 0.120f),
+                    bottom = tone(0.50f, 0.135f),
+                    bounce = tone(0.76f, 0.115f),
+                    rim = tone(0.97f, 0.02f),
+                    shadow = 0.36f,
+                )
 
                 Finish.SOFT -> {
                     val corners = softCorners(look, source, shift, look.material.hue)

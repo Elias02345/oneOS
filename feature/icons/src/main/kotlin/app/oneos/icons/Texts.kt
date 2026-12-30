@@ -19,6 +19,10 @@ private val BuiltInStyle.nameRes: Int
         BuiltInStyle.CLEAR -> R.string.style_clear
         BuiltInStyle.TONAL -> R.string.style_tonal
         BuiltInStyle.SOFT -> R.string.style_soft
+        BuiltInStyle.SMOKE -> R.string.style_smoke
+        BuiltInStyle.PURE -> R.string.style_pure
+        BuiltInStyle.TINTED -> R.string.style_tinted
+        BuiltInStyle.STACKED -> R.string.style_stacked
     }
 
 @get:StringRes
@@ -29,6 +33,10 @@ private val BuiltInStyle.descriptionRes: Int
         BuiltInStyle.CLEAR -> R.string.style_clear_description
         BuiltInStyle.TONAL -> R.string.style_tonal_description
         BuiltInStyle.SOFT -> R.string.style_soft_description
+        BuiltInStyle.SMOKE -> R.string.style_smoke_description
+        BuiltInStyle.PURE -> R.string.style_pure_description
+        BuiltInStyle.TINTED -> R.string.style_tinted_description
+        BuiltInStyle.STACKED -> R.string.style_stacked_description
     }
 
 @get:StringRes
@@ -39,6 +47,7 @@ val Finish.nameRes: Int
         Finish.CLEAR -> R.string.finish_clear
         Finish.TONAL -> R.string.finish_tonal
         Finish.SOFT -> R.string.finish_soft
+        Finish.TINTED -> R.string.finish_tinted
     }
 
 val IconStyle.displayName: String

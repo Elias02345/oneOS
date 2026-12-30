@@ -25,6 +25,35 @@ enum class Finish {
     /** Leuchtender Verlauf aus den Farben des Originals mit weichem, weißem Symbol. */
     @SerialName("soft")
     SOFT,
+
+    /** Dieselbe frei gewählte Farbe für alle Icons, mit hellem Symbol. */
+    @SerialName("tinted")
+    TINTED,
+    ;
+
+    /** Durchsichtigkeit der Scheibe, solange der Nutzer keine eigene gewählt hat. */
+    val transparency: Float
+        get() = when (this) {
+            CLEAR -> 0.4f
+            TINTED -> 0.45f
+            else -> 0f
+        }
+}
+
+/** Aufbau aus mehreren Glasscheiben. */
+@Serializable
+enum class Stack {
+    /** Eine Scheibe. */
+    @SerialName("single")
+    SINGLE,
+
+    /** Eine kleinere Scheibe liegt auf der großen, darauf das Symbol. */
+    @SerialName("inset")
+    INSET,
+
+    /** Zwei gleich große Scheiben liegen versetzt übereinander. */
+    @SerialName("offset")
+    OFFSET,
 }
 
 /** Regler, die der Nutzer ohne neue Generierung ändern kann. */
@@ -32,7 +61,7 @@ enum class Finish {
 data class Material(
     /** 0 = matte Fläche, 1 = dickes Glas. */
     val glass: Float = 0.75f,
-    /** Drehung des Farbtons in Grad, -180 bis 180. */
+    /** Drehung des Farbtons in Grad, -180 bis 180. Bei [Finish.TINTED] ausgehend von [TINT_HUE]. */
     val hue: Float = 0f,
     /** -1 = sehr dunkel, 1 = sehr hell. */
     val brightness: Float = 0f,
@@ -40,6 +69,11 @@ data class Material(
     val roundness: Float = ONE_UI_ROUNDNESS,
     /** Größe des Symbols relativ zur ausgeglichenen Standardgröße. */
     val symbolSize: Float = 1f,
+    /** 0 = deckend, 1 = fast unsichtbar. Leer gilt der Wert des Grundtons. */
+    val transparency: Float? = null,
+    /** 0 = deckendes Symbol, 1 = Symbol ganz aus klarem Glas. */
+    val symbolGlass: Float = 0f,
+    val stack: Stack = Stack.SINGLE,
 ) {
     fun coerced() = Material(
         glass = glass.coerceIn(0f, 1f),
@@ -47,10 +81,16 @@ data class Material(
         brightness = brightness.coerceIn(-1f, 1f),
         roundness = roundness.coerceIn(0f, 1f),
         symbolSize = symbolSize.coerceIn(0.75f, 1.25f),
+        transparency = transparency?.coerceIn(0f, 1f),
+        symbolGlass = symbolGlass.coerceIn(0f, 1f),
+        stack = stack,
     )
 
     companion object {
         const val ONE_UI_ROUNDNESS = 0.64f
+
+        /** Farbton von [Finish.TINTED] in der Mittelstellung des Reglers, ein kühles Blau. */
+        const val TINT_HUE = 250f
     }
 }
 
@@ -86,6 +126,18 @@ enum class BuiltInStyle {
 
     @SerialName("soft")
     SOFT,
+
+    @SerialName("smoke")
+    SMOKE,
+
+    @SerialName("pure")
+    PURE,
+
+    @SerialName("tinted")
+    TINTED,
+
+    @SerialName("stacked")
+    STACKED,
     ;
 
     /** Auslieferungszustand des Stils. */
@@ -120,6 +172,30 @@ enum class BuiltInStyle {
             "Model it like a soft, inflated 3D object in matte white with thick, tube-like strokes and full round ends. " +
                 "Where parts cross, let one pass clearly over the other. White replaces the brand colors here.",
         )
+
+        SMOKE -> style(
+            Finish.NIGHT,
+            Material(glass = 0.85f, transparency = 0.5f, symbolGlass = 0.45f),
+            GLASS_NOTES,
+        )
+
+        PURE -> style(
+            Finish.CLEAR,
+            Material(glass = 0.9f, transparency = 0.85f, symbolGlass = 0.35f),
+            GLASS_NOTES,
+        )
+
+        TINTED -> style(
+            Finish.TINTED,
+            Material(glass = 0.85f, symbolGlass = 0.55f),
+            GLASS_NOTES,
+        )
+
+        STACKED -> style(
+            Finish.ORIGINAL,
+            Material(glass = 0.85f, transparency = 0.4f, symbolGlass = 0.4f, stack = Stack.OFFSET),
+            GLASS_NOTES,
+        )
     }
 
     private fun style(finish: Finish, material: Material, notes: String) = IconStyle(
@@ -130,4 +206,10 @@ enum class BuiltInStyle {
         notes = notes,
         builtIn = this,
     )
+
+    private companion object {
+        /** Durch Glas fallen feine Teile kaum auf, darum zählen große Formen. */
+        const val GLASS_NOTES = "The glyph will be cast in translucent glass. Use one bold, simple silhouette with generous " +
+            "openings, separate its parts by clear gaps, and avoid thin lines and tiny details."
+    }
 }

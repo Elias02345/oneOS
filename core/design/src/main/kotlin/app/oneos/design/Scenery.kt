@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -30,9 +32,36 @@ sealed interface Scenery {
     data object Window : Scenery
 }
 
+internal val LocalAmbience = staticCompositionLocalOf<Scenery.Gradient?> { null }
+
+/** Grund einer Ansicht: ruhig genug für Text, mit so viel Farbe, dass Glas darüber etwas zu brechen hat. */
+fun Modifier.pageGround(): Modifier = composed {
+    val colors = Theme.colors
+    val ambience = LocalAmbience.current
+    val warm = remember(ambience, colors) { ambience?.tertiary?.shimmer(colors.isDark) ?: colors.ember }
+    val cool = remember(ambience, colors) { ambience?.primary?.shimmer(colors.isDark) ?: colors.accent }
+    val strength = if (colors.isDark) 0.30f else 0.26f
+    drawBehind {
+        drawRect(colors.ground)
+        fun light(color: Color, x: Float, y: Float, radius: Float, amount: Float) = drawRect(
+            Brush.radialGradient(
+                0f to color.copy(alpha = amount),
+                0.5f to color.copy(alpha = amount * 0.42f),
+                1f to color.copy(alpha = 0f),
+                center = Offset(size.width * x, size.height * y),
+                radius = (size.maxDimension * radius).coerceAtLeast(1f),
+            ),
+        )
+        light(cool, 0.02f, 0.02f, 0.52f, strength)
+        light(warm, 1.04f, 0.30f, 0.40f, strength * 0.70f)
+        light(cool, 0.70f, 1.02f, 0.50f, strength * 0.85f)
+    }
+}
+
+private fun Color.shimmer(dark: Boolean): Color = withLightness(if (dark) 0.38f..0.50f else 0.66f..0.78f)
+
 @Composable
-fun SceneryBackground(scenery: Scenery, modifier: Modifier = Modifier) {
-    val dark = Theme.colors.isDark
+fun SceneryBackground(scenery: Scenery, modifier: Modifier = Modifier, dark: Boolean = Theme.colors.isDark) {
     when (scenery) {
         is Scenery.Gradient -> GradientScenery(scenery, dark, modifier)
         is Scenery.Picture -> Box(modifier.fillMaxSize()) {

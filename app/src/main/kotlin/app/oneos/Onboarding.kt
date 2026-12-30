@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +51,7 @@ import app.oneos.data.AppGraph
 import app.oneos.data.IconEntity
 import app.oneos.data.SamplePicker
 import app.oneos.design.GlassIconButton
+import app.oneos.design.pageGround
 import app.oneos.design.GlassStage
 import app.oneos.design.GlassWeight
 import app.oneos.design.Glyphs
@@ -134,7 +134,7 @@ fun OnboardingScreen(
     val slide = motionSpec(Motion.settle<IntOffset>())
     AnimatedContent(
         targetState = step,
-        modifier = modifier.fillMaxSize().background(Theme.colors.ground),
+        modifier = modifier.fillMaxSize().pageGround(),
         transitionSpec = {
             val direction = if (targetState > initialState) 1 else -1
             (slideInHorizontally(slide) { it / 3 * direction } + fadeIn()) togetherWith
@@ -247,7 +247,7 @@ private fun StepPage(
     GlassStage(
         modifier = Modifier.fillMaxSize(),
         content = {
-            Column(Modifier.fillMaxSize().background(Theme.colors.ground).imePadding()) {
+            Column(Modifier.fillMaxSize().pageGround().imePadding()) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).statusBarsPadding()
                         .padding(horizontal = 20.dp).padding(top = 68.dp, bottom = 16.dp),
