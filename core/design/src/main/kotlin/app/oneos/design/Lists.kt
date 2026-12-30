@@ -43,7 +43,7 @@ fun Section(
             )
         }
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Theme.colors.surface),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Theme.colors.surface.copy(alpha = if (Theme.colors.isDark) 0.66f else 0.74f)),
             content = content,
         )
         if (footer != null) {

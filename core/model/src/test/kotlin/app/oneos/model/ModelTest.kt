@@ -1,6 +1,7 @@
 package app.oneos.model
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class ModelTest {
@@ -50,6 +51,16 @@ class ModelTest {
         val copy = checkNotNull(StyleFile.decode(StyleFile.encode(style, "Meine Form", listOf(image)), "neu"))
         assertThat(copy.style).isEqualTo(style.copy(id = "neu", name = "Meine Form", builtIn = null))
         assertThat(copy.references.single()).isEqualTo(image)
+    }
+
+    @Test
+    fun `Stile aus älteren Versionen behalten ihr Aussehen`() {
+        val old = """{"id":"x","finish":"clear","material":{"glass":0.85},"prompt":"p","notes":"n"}"""
+        val style = Json.decodeFromString(IconStyle.serializer(), old)
+        assertThat(style.material.transparency).isNull()
+        assertThat(style.finish.transparency).isEqualTo(0.4f)
+        assertThat(style.material.symbolGlass).isEqualTo(0f)
+        assertThat(style.material.stack).isEqualTo(Stack.SINGLE)
     }
 
     @Test

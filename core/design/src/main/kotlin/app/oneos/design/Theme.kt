@@ -34,7 +34,6 @@ data class Colors(
     val glassClear: Color,
     val glassTinted: Color,
     val glassSolid: Color,
-    val glassEdge: Color,
 )
 
 val LightColors = Colors(
@@ -52,7 +51,6 @@ val LightColors = Colors(
     glassClear = Color(0x47F6FBF7),
     glassTinted = Color(0xDDF6FBF7),
     glassSolid = Color(0xFFF8FBF8),
-    glassEdge = Color(0x24081510),
 )
 
 val DarkColors = Colors(
@@ -70,7 +68,6 @@ val DarkColors = Colors(
     glassClear = Color(0x470C1512),
     glassTinted = Color(0xE0121C18),
     glassSolid = Color(0xFF1A2520),
-    glassEdge = Color(0x66000000),
 )
 
 internal val LocalColors = staticCompositionLocalOf { LightColors }
@@ -91,15 +88,19 @@ object Theme {
 fun OneOsTheme(
     dark: Boolean = isSystemInDarkTheme(),
     glass: GlassSettings = GlassSettings(),
+    /** Farben des Hintergrundbilds. Sie liegen als leiser Schimmer hinter jeder Ansicht. */
+    ambience: Scenery.Gradient? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = if (dark) DarkColors else LightColors
     val selection = TextSelectionColors(handleColor = colors.accent, backgroundColor = colors.accent.copy(alpha = 0.28f))
+    val calm = rememberReducedMotion()
     CompositionLocalProvider(
         LocalColors provides colors,
         LocalType provides Typography(),
         LocalGlass provides GlassEnvironment(backdrop = null, mode = rememberGlassMode(glass), tint = glass.tint),
-        LocalReducedMotion provides rememberReducedMotion(),
+        LocalReducedMotion provides calm,
+        LocalAmbience provides ambience,
         LocalIndication provides PressIndication,
         LocalTextSelectionColors provides selection,
         content = content,

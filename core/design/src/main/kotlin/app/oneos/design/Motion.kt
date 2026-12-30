@@ -36,6 +36,15 @@ object Motion {
     fun <T> gentle(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessLow)
 
     fun <T> bouncy(): AnimationSpec<T> = spring(dampingRatio = 0.62f, stiffness = 420f)
+
+    /** Glas schwingt nach dem Loslassen einmal sichtbar nach und steht dann. */
+    fun <T> liquid(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.58f, stiffness = 300f)
+
+    /** Anschwellen unter dem Finger: sofort da, mit einem Hauch Überschwung. */
+    fun <T> swell(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.70f, stiffness = 700f)
+
+    /** Hinter dem Finger her, gerade träge genug für eine sichtbare Dehnung. */
+    fun <T> follow(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.90f, stiffness = 1_300f)
 }
 
 internal val LocalReducedMotion = staticCompositionLocalOf { false }

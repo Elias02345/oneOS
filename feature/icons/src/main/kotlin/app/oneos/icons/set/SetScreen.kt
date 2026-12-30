@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,6 +77,7 @@ import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyph
 import app.oneos.design.Glyphs
+import app.oneos.design.LiquidSwap
 import app.oneos.design.Motion
 import app.oneos.design.SceneryBackground
 import app.oneos.design.Segmented
@@ -84,8 +85,10 @@ import app.oneos.design.Text
 import app.oneos.design.TextInput
 import app.oneos.design.Theme
 import app.oneos.design.glass
+import app.oneos.design.liquidTouch
 import app.oneos.design.motionSpec
 import app.oneos.design.rememberHaptics
+import app.oneos.design.rememberLiquid
 import app.oneos.icons.IconPlaceholder
 import app.oneos.icons.R
 import app.oneos.icons.WipeIcon
@@ -97,8 +100,8 @@ import app.oneos.icons.needsTextShadow
 import app.oneos.icons.rememberOriginal
 import app.oneos.icons.rememberStyled
 import app.oneos.icons.sharedIcon
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** Was in der Set-Ansicht passieren kann. Die Umsetzung liegt außerhalb, damit die Ansicht allein darstellbar ist. */
 class SetActions(
@@ -209,23 +212,25 @@ fun SetScreen(state: SetState, actions: SetActions, modifier: Modifier = Modifie
                     .padding(start = 18.dp, end = 18.dp, bottom = navigationBar + TAB_BAR_SPACE),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                if (selection.isNotEmpty()) {
-                    val excluded = icons.orEmpty().filter { it.id in selection }.all { !it.included }
-                    SelectionBar(
-                        count = selection.size,
-                        excluded = excluded,
-                        onDraw = {
-                            actions.draw(selection)
-                            selection = emptyList()
-                        },
-                        onToggleIncluded = {
-                            actions.setIncluded(selection, excluded)
-                            selection = emptyList()
-                        },
-                        onClose = { selection = emptyList() },
-                    )
-                } else if (icons != null) {
-                    SetFooter(state, actions)
+                LiquidSwap(selection, key = { it.isEmpty() }) { chosen ->
+                    if (chosen.isNotEmpty()) {
+                        val excluded = icons.orEmpty().filter { it.id in chosen }.all { !it.included }
+                        SelectionBar(
+                            count = chosen.size,
+                            excluded = excluded,
+                            onDraw = {
+                                actions.draw(chosen)
+                                selection = emptyList()
+                            },
+                            onToggleIncluded = {
+                                actions.setIncluded(chosen, excluded)
+                                selection = emptyList()
+                            },
+                            onClose = { selection = emptyList() },
+                        )
+                    } else if (icons != null) {
+                        SetFooter(state, actions)
+                    }
                 }
             }
         },
@@ -440,6 +445,7 @@ private fun BoxScope.CompareHandle(split: Animatable<Float, *>, width: Int) {
     val label = stringResource(R.string.compare_label)
     val showOriginals = stringResource(R.string.compare_show_original)
     val showNew = stringResource(R.string.compare_show_new)
+    val liquid = rememberLiquid()
 
     Box(
         Modifier
@@ -467,7 +473,8 @@ private fun BoxScope.CompareHandle(split: Animatable<Float, *>, width: Int) {
                 IntOffset((center - knob.toPx() / 2f).roundToInt(), 0)
             }
             .size(knob, 62.dp)
-            .glass(CapsuleShape)
+            .liquidTouch(liquid)
+            .glass(CapsuleShape, liquid = liquid)
             .draggable(
                 state = rememberDraggableState { delta ->
                     if (width == 0) return@rememberDraggableState

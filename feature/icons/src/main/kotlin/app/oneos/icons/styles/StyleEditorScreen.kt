@@ -2,7 +2,9 @@ package app.oneos.icons.styles
 
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -35,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -52,8 +57,10 @@ import app.oneos.design.CapsuleShape
 import app.oneos.design.Colors
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
+import app.oneos.design.Glyph
 import app.oneos.design.Glyphs
 import app.oneos.design.ListRow
+import app.oneos.design.Motion
 import app.oneos.design.PrimaryButton
 import app.oneos.design.Scenery
 import app.oneos.design.SceneryBackground
@@ -64,7 +71,12 @@ import app.oneos.design.Slider
 import app.oneos.design.Text
 import app.oneos.design.TextInput
 import app.oneos.design.Theme
+import app.oneos.design.glass
+import app.oneos.design.liquidTouch
+import app.oneos.design.motionSpec
+import app.oneos.design.pageGround
 import app.oneos.design.rememberHaptics
+import app.oneos.design.rememberLiquid
 import app.oneos.icons.IconImage
 import app.oneos.icons.R
 import app.oneos.icons.ReferenceStrip
@@ -75,6 +87,7 @@ import app.oneos.model.Finish
 import app.oneos.model.IconStyle
 import app.oneos.model.Material
 import app.oneos.model.PromptTemplate
+import app.oneos.model.Stack
 import app.oneos.render.Lch
 import kotlin.math.roundToInt
 
@@ -97,17 +110,24 @@ class EditorActions(
 enum class EditorTab { MATERIAL, PROMPT }
 
 @Composable
-fun StyleEditorScreen(state: EditorState, actions: EditorActions, modifier: Modifier = Modifier, initialTab: EditorTab = EditorTab.MATERIAL) {
+fun StyleEditorScreen(
+    state: EditorState,
+    actions: EditorActions,
+    modifier: Modifier = Modifier,
+    initialTab: EditorTab = EditorTab.MATERIAL,
+    initialStage: StageLight = StageLight.OWN,
+) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var previewing by rememberSaveable { mutableStateOf(false) }
+    var stage by rememberSaveable { mutableStateOf(initialStage) }
     val style = state.style
     GlassStage(
         modifier = modifier.fillMaxSize(),
         content = {
-            Column(Modifier.fillMaxSize().background(Theme.colors.ground)) {
-                Stage(state)
+            Column(Modifier.fillMaxSize().pageGround()) {
+                Stage(state, stage)
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()
                         .padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 24.dp).navigationBarsPadding(),
@@ -155,6 +175,7 @@ fun StyleEditorScreen(state: EditorState, actions: EditorActions, modifier: Modi
                 { menu = true },
                 Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 14.dp, top = 8.dp),
             )
+            StagePicker(stage, { stage = it }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp))
             StyleMenu(menu, style, actions, onRename = { renaming = true }, onDismiss = { menu = false })
             RenameSheet(renaming, style.displayName, actions.rename) { renaming = false }
             PromptPreview(previewing, state, actions.prompt) { previewing = false }
@@ -162,11 +183,59 @@ fun StyleEditorScreen(state: EditorState, actions: EditorActions, modifier: Modi
     )
 }
 
+/** Hintergrund der Vorschau. Durchsichtiges Glas sieht auf jedem anders aus. */
+enum class StageLight(@param:StringRes val label: Int) {
+    OWN(R.string.stage_own),
+    LIGHT(R.string.stage_light),
+    DARK(R.string.stage_dark),
+    VIVID(R.string.stage_vivid),
+}
+
+private val vividBrush = Brush.linearGradient(listOf(Color(0xFFE4572E), Color(0xFFF0B53A), Color(0xFF1F9C86), Color(0xFF2B58C4)))
+
 @Composable
-private fun Stage(state: EditorState) {
+private fun StagePicker(selected: StageLight, onSelect: (StageLight) -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
+    val liquid = rememberLiquid(appear = true)
+    Row(modifier.liquidTouch(liquid).glass(CapsuleShape, liquid = liquid).padding(horizontal = 4.dp).selectableGroup()) {
+        StageLight.entries.forEach { light ->
+            val label = stringResource(light.label)
+            val grow by animateFloatAsState(if (light == selected) 1f else 0.68f, motionSpec(Motion.liquid()), label = "stage")
+            Box(
+                Modifier.size(42.dp, 48.dp)
+                    .selectable(light == selected, interactionSource = null, indication = null, role = Role.RadioButton) {
+                        haptics.select()
+                        onSelect(light)
+                    }
+                    .semantics { contentDescription = label },
+                Alignment.Center,
+            ) {
+                val swatch = Modifier.size(26.dp).graphicsLayer {
+                    scaleX = grow
+                    scaleY = grow
+                }.clip(CapsuleShape)
+                when (light) {
+                    StageLight.OWN -> Glyph(Glyphs.Image, color = Theme.colors.ink, size = 24.dp, modifier = Modifier.graphicsLayer { alpha = grow })
+                    StageLight.LIGHT -> Box(swatch.background(Color(0xFFF1F4F0)).border(1.dp, Color(0x33000000), CapsuleShape))
+                    StageLight.DARK -> Box(swatch.background(Color(0xFF10181C)).border(1.dp, Color(0x55FFFFFF), CapsuleShape))
+                    StageLight.VIVID -> Box(swatch.background(vividBrush))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stage(state: EditorState, light: StageLight) {
     val scenery = if (state.backdrop.scenery is Scenery.Window) state.backdrop.fallback else state.backdrop.scenery
     Box(Modifier.fillMaxWidth().height(292.dp), Alignment.BottomCenter) {
-        SceneryBackground(scenery, Modifier.clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)))
+        val frame = Modifier.clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp))
+        when (light) {
+            StageLight.OWN -> SceneryBackground(scenery, frame)
+            StageLight.LIGHT -> SceneryBackground(state.backdrop.fallback, frame, dark = false)
+            StageLight.DARK -> SceneryBackground(state.backdrop.fallback, frame, dark = true)
+            StageLight.VIVID -> Box(frame.fillMaxSize().background(vividBrush))
+        }
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 40.dp).padding(bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -189,10 +258,33 @@ private fun MaterialPanel(style: IconStyle, actions: EditorActions) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.editor_finish), style = Theme.type.label)
         FinishPicker(style.finish) { finish ->
+            // Ohne eigenen Wert bringt jeder Grundton die Durchsichtigkeit mit, die zu ihm passt.
             actions.edit { it.copy(finish = finish) }
             actions.save()
         }
+        Text(stringResource(R.string.editor_stack), style = Theme.type.label, modifier = Modifier.padding(top = 4.dp))
+        Segmented(
+            listOf(
+                Stack.SINGLE to stringResource(R.string.stack_single),
+                Stack.INSET to stringResource(R.string.stack_inset),
+                Stack.OFFSET to stringResource(R.string.stack_offset),
+            ),
+            material.stack,
+            { stack ->
+                change { it.copy(stack = stack) }
+                actions.save()
+            },
+        )
         Spacer(Modifier.height(2.dp))
+        val transparency = material.transparency ?: style.finish.transparency
+        Slider(
+            stringResource(R.string.material_transparency), transparency, { value -> change { it.copy(transparency = value) } },
+            percent(transparency), onDone = actions.save,
+        )
+        Slider(
+            stringResource(R.string.material_symbol_glass), material.symbolGlass, { value -> change { it.copy(symbolGlass = value) } },
+            percent(material.symbolGlass), onDone = actions.save,
+        )
         Slider(
             stringResource(R.string.material_glass), material.glass, { value -> change { it.copy(glass = value) } },
             percent(material.glass), onDone = actions.save,
@@ -200,7 +292,7 @@ private fun MaterialPanel(style: IconStyle, actions: EditorActions) {
         Slider(
             stringResource(R.string.material_hue), material.hue, { value -> change { it.copy(hue = value) } },
             signed(material.hue.roundToInt(), R.string.material_degrees, R.string.material_signed_degrees), range = -180f..180f, snap = 0f,
-            trackBrush = hueBrush, onDone = actions.save,
+            trackBrush = if (style.finish == Finish.TINTED) tintBrush else hueBrush, onDone = actions.save,
         )
         Slider(
             stringResource(R.string.material_brightness), material.brightness, { value -> change { it.copy(brightness = value) } },
@@ -214,6 +306,9 @@ private fun MaterialPanel(style: IconStyle, actions: EditorActions) {
             stringResource(R.string.material_symbol), material.symbolSize, { value -> change { it.copy(symbolSize = value) } },
             percent(material.symbolSize), range = 0.75f..1.25f, snap = 1f, onDone = actions.save,
         )
+        if (transparency > 0f) {
+            Text(stringResource(R.string.material_transparency_hint), style = Theme.type.caption, color = Theme.colors.inkSoft)
+        }
         Text(stringResource(R.string.material_hint), style = Theme.type.caption, color = Theme.colors.inkSoft)
     }
 }
@@ -231,6 +326,11 @@ private fun signed(value: Int, @StringRes plain: Int, @StringRes signed: Int) = 
 
 /** Zeigt, wohin sich eine Farbe beim Drehen bewegt. */
 private val hueBrush = Brush.horizontalGradient((0..12).map { Color(Lch(0.72f, 0.13f, (it * 30f + 330f) % 360f).toArgb()) })
+
+/** Beim getönten Glas steht jede Stelle für genau die Farbe, die das Glas bekommt. */
+private val tintBrush = Brush.horizontalGradient(
+    (0..12).map { Color(Lch(0.66f, 0.13f, (Material.TINT_HUE - 180f + it * 30f + 360f) % 360f).toArgb()) },
+)
 
 @Composable
 private fun FinishPicker(selected: Finish, onSelect: (Finish) -> Unit) {

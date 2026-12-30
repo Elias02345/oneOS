@@ -28,7 +28,7 @@ data class Backdrop(
     }
 }
 
-private fun WallpaperTones.toGradient() = Scenery.Gradient(Color(primary), Color(secondary), Color(tertiary))
+fun WallpaperTones.toGradient() = Scenery.Gradient(Color(primary), Color(secondary), Color(tertiary))
 
 /** Wechselt sofort, wenn sich Hintergrundbild oder Auswahl ändern. */
 fun AppGraph.backdrop(): Flow<Backdrop> {

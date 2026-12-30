@@ -2,6 +2,7 @@ package app.oneos.render
 
 import app.oneos.model.Finish
 import app.oneos.model.PixelImage
+import app.oneos.model.Stack
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -17,34 +18,105 @@ import kotlin.math.sqrt
  * nur die Kantenlänge unterscheidet sich. Die Klasse ist threadsicher.
  */
 class IconRenderer {
-    private val shapes = object : LinkedHashMap<Long, PlateShape>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<Long, PlateShape>) = size > 6
+    private data class ShapeKey(val size: Int, val roundness: Int, val place: Place)
+
+    private val shapes = object : LinkedHashMap<ShapeKey, PlateShape>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<ShapeKey, PlateShape>) = size > 10
     }
 
     fun render(glyph: Glyph, look: Look, size: Int): PixelImage {
         require(size >= 32) { "Icon ist zu klein: $size" }
-        return draw(glyph, look.withVisibleGround(glyph), size)
+        val visible = look.withVisibleGround(glyph)
+        return when (look.material.stack) {
+            Stack.SINGLE -> draw(glyph, visible, size, Place.FULL)
+            // Die obere Scheibe ist heller und immer durchsichtig, sonst wäre sie nur ein Fleck.
+            Stack.INSET -> stack(
+                back = draw(null, visible, size, Place.FULL),
+                front = draw(glyph, visible.adjusted(brightness = 0.40f, minTransparency = 0.50f), size, Place.INSET),
+                shape = shape(size, look.material.roundness, Place.INSET),
+                glass = look.material.glass,
+            )
+            Stack.OFFSET -> stack(
+                back = draw(null, visible.adjusted(brightness = 0.28f, turn = 26f), size, Place.BACK),
+                front = draw(glyph, visible, size, Place.FRONT),
+                shape = shape(size, look.material.roundness, Place.FRONT),
+                glass = look.material.glass,
+            )
+        }
     }
 
-    private fun draw(glyph: Glyph, look: Look, size: Int): PixelImage {
-        val shape = shape(size, look.material.roundness)
+    /** Verwandter Ton für eine weitere Scheibe. */
+    private fun Look.adjusted(brightness: Float, minTransparency: Float = 0f, turn: Float = 0f) = copy(
+        material = material.copy(
+            brightness = (material.brightness + brightness).coerceAtMost(1f),
+            hue = material.hue + turn,
+            transparency = max(transparency, minTransparency),
+        ),
+    )
+
+    private fun draw(glyph: Glyph?, look: Look, size: Int, place: Place): PixelImage {
         val palette = Palette.of(look)
-        val scene = Scene(size)
+        val scene = Scene(size, place)
         paintPlate(scene, palette, look)
-        paintGlyph(scene, glyph, look, palette)
-        return light(scene, shape, palette, look)
+        if (glyph != null) paintGlyph(scene, glyph, look, palette)
+        return light(scene, shape(size, look.material.roundness, place), palette, look)
     }
 
-    private fun shape(size: Int, roundness: Float): PlateShape {
-        val key = size.toLong() shl 32 or (roundness * 1000).roundToInt().toLong()
+    /**
+     * Legt [front] auf [back]. Durch die vordere Scheibe erscheint die hintere unscharf und am Rand verschoben,
+     * so wie echtes Glas es täte. Das Hintergrundbild des Handys kennt ein Icon nicht, es scheint nur durch.
+     */
+    private fun stack(back: PixelImage, front: PixelImage, shape: PlateShape, glass: Float): PixelImage {
+        val size = back.width
+        val alpha = FloatArray(size * size) { (back.pixels[it] ushr 24) / 255f }
+        val channels = listOf(16, 8, 0).map { shift ->
+            FloatArray(size * size) { (back.pixels[it] shr shift and 0xFF) / 255f * alpha[it] }
+        } + alpha
+        val frost = size * (0.012f + 0.030f * glass)
+        val frosted = channels.map { blur(it, size, frost) }
+        val band = size * (0.05f + 0.10f * glass)
+        val bend = size * 0.12f * glass
+        val result = PixelImage(size, size)
+        val under = FloatArray(4)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val index = y * size + x
+                val mask = (shape.distance[index] + 0.5f).coerceIn(0f, 1f)
+                val near = (1f - shape.distance[index] / band).coerceIn(0f, 1f)
+                val shift = near * near * bend
+                for (channel in 0..3) {
+                    val sharp = channels[channel][index]
+                    under[channel] = if (mask == 0f) sharp else {
+                        val through = refract(frosted[channel], size, x, y, shape.normalX[index], shape.normalY[index], shift)
+                        sharp + (through - sharp) * mask
+                    }
+                }
+                val top = front.pixels[index]
+                val cover = (top ushr 24) / 255f
+                val total = cover + under[3] * (1f - cover)
+                if (total <= 0.002f) continue
+                var pixel = (total * 255f).roundToInt().coerceAtMost(255) shl 24
+                for (channel in 0..2) {
+                    val shiftBits = 16 - 8 * channel
+                    val value = ((top shr shiftBits and 0xFF) / 255f * cover + under[channel] * (1f - cover)) / total
+                    pixel = pixel or (channel(value, DITHER[(y and 3) * 4 + (x and 3)]) shl shiftBits)
+                }
+                result.pixels[index] = pixel
+            }
+        }
+        return result
+    }
+
+    private fun shape(size: Int, roundness: Float, place: Place): PlateShape {
+        val key = ShapeKey(size, (roundness * 1000).roundToInt(), place)
         synchronized(shapes) { shapes[key]?.let { return it } }
-        val created = PlateShape(size, roundness)
+        val created = PlateShape(size, roundness, place)
         synchronized(shapes) { shapes[key] = created }
         return created
     }
 
     /** Zwei Ebenen: die Platte samt Schatten und darüber das Symbol. Gebrochen wird später nur die Platte. */
-    private class Scene(val size: Int) {
+    private class Scene(val size: Int, val place: Place) {
         val red = FloatArray(size * size)
         val green = FloatArray(size * size)
         val blue = FloatArray(size * size)
@@ -54,6 +126,18 @@ class IconRenderer {
 
         /** Deckung des Symbols. */
         val cover = FloatArray(size * size)
+
+        /** Durchsichtiges Glas zeigt Schatten nur, wenn es dort dichter wird. */
+        val shade = FloatArray(size * size)
+
+        /** Verschiebung, mit der ein Symbol aus Glas die Platte darunter zeigt. */
+        val bendX = FloatArray(size * size)
+        val bendY = FloatArray(size * size)
+
+        /** Position auf der Scheibe von 0 bis 1. */
+        fun u(x: Int) = ((x + 0.5f) / size - 0.5f - place.shiftX) / place.scale + 0.5f
+
+        fun v(y: Int) = ((y + 0.5f) / size - 0.5f - place.shiftY) / place.scale + 0.5f
 
         fun mix(index: Int, r: Float, g: Float, b: Float, amount: Float) {
             red[index] += (r - red[index]) * amount
@@ -84,9 +168,9 @@ class IconRenderer {
         val glass = look.material.glass
         if (palette.corners != null) return paintCorners(scene, palette.corners)
         for (y in 0 until size) {
-            val v = (y + 0.5f) / size
+            val v = scene.v(y)
             for (x in 0 until size) {
-                val u = (x + 0.5f) / size
+                val u = scene.u(x)
                 val index = y * size + x
                 val base = ramp[((0.2f * u + 0.8f * v) * (RAMP - 1)).toInt().coerceIn(0, RAMP - 1)]
                 scene.red[index] = base.r
@@ -105,9 +189,9 @@ class IconRenderer {
         val size = scene.size
         val (topLeft, topRight, bottomRight, bottomLeft) = corners.map(::Rgb)
         for (y in 0 until size) {
-            val v = smooth((y + 0.5f) / size)
+            val v = smooth(scene.v(y).coerceIn(0f, 1f))
             for (x in 0 until size) {
-                val u = smooth((x + 0.5f) / size)
+                val u = smooth(scene.u(x).coerceIn(0f, 1f))
                 val a = (1f - u) * (1f - v)
                 val b = u * (1f - v)
                 val c = u * v
@@ -130,7 +214,8 @@ class IconRenderer {
     private fun paintGlyph(scene: Scene, glyph: Glyph, look: Look, palette: Palette) {
         val size = scene.size
         val count = size * size
-        val scale = look.material.symbolSize * palette.symbolScale
+        val place = scene.place
+        val scale = look.material.symbolSize * palette.symbolScale * place.scale
         val level = glyph.levelFor((size * scale).roundToInt())
         val red = FloatArray(count)
         val green = FloatArray(count)
@@ -141,9 +226,9 @@ class IconRenderer {
         val step = level.size / (size * scale)
         val lift = size * PlateShape.LIFT
         for (y in 0 until size) {
-            val sourceY = (y + 0.5f + lift - size / 2f) * step + level.size / 2f - 0.5f
+            val sourceY = (y + 0.5f + lift - size * (0.5f + place.shiftY)) * step + level.size / 2f - 0.5f
             for (x in 0 until size) {
-                val sourceX = (x + 0.5f - size / 2f) * step + level.size / 2f - 0.5f
+                val sourceX = (x + 0.5f - size * (0.5f + place.shiftX)) * step + level.size / 2f - 0.5f
                 val a = bilinear(level.alpha, level.size, sourceX, sourceY)
                 if (a < 0.004f) continue
                 val index = y * size + x
@@ -163,6 +248,7 @@ class IconRenderer {
 
         val glass = look.material.glass
         val soft = look.finish == Finish.SOFT
+        val clearness = look.material.symbolGlass
         // Ein breites Relief lässt das Symbol aufgeblasen wirken, ein schmales deutet nur eine weiche Kante an.
         val relief = blur(alpha, size, size * if (soft) 0.036f else 0.017f)
         val reliefGain = size * if (soft) 0.050f else 0.026f
@@ -173,7 +259,7 @@ class IconRenderer {
         val edge = blur(alpha, size, max(1.7f, size * 0.0095f))
         for (y in 0 until size) {
             // Sanfter Verlauf von hell nach dunkel über die Höhe des Symbols.
-            val slope = 0.5f - (y + 0.5f) / size
+            val slope = 0.5f - scene.v(y)
             for (x in 0 until size) {
                 val index = y * size + x
                 val a = alpha[index]
@@ -188,13 +274,19 @@ class IconRenderer {
                 val up = max(y - 1, 0) * size
                 val facing = -((relief[y * size + right] - relief[y * size + left]) * LIGHT_X +
                     (relief[down + x] - relief[up + x]) * LIGHT_Y) * reliefGain
+                // Nach innen wird das Glas dünner und damit klarer, am Rand sammelt es Farbe und Licht.
+                val opacity = 1f - clearness * (0.16f + 0.44f * (edge[index] * relief[index]).pow(2))
+                if (clearness > 0f) {
+                    scene.bendX[index] = (relief[y * size + right] - relief[y * size + left]) * clearness * size * size * 0.018f
+                    scene.bendY[index] = (relief[down + x] - relief[up + x]) * clearness * size * size * 0.018f
+                }
                 if (soft) {
                     val dark = (max(0f, -facing) * 0.30f + max(0f, -slope) * 0.05f).coerceAtMost(0.34f)
                     // Schatten auf Weiß nehmen etwas vom Grund an.
                     r *= 1f - dark * (1.1f - 0.5f * scene.red[index])
                     g *= 1f - dark * (1.1f - 0.5f * scene.green[index])
                     b *= 1f - dark * (1.1f - 0.5f * scene.blue[index])
-                    scene.symbol(index, r, g, b, a)
+                    scene.symbol(index, r, g, b, a * opacity)
                     continue
                 }
                 // Helle Symbole zeigen Tiefe über Schatten, farbige über Licht.
@@ -206,9 +298,15 @@ class IconRenderer {
 
                 // Schmale Glanzkante oben links, schwächer gegenüber, wie bei geschliffenem Glas.
                 val rim = (1f - edge[index]).coerceIn(0f, 1f)
+                // Glas leitet Licht nach unten durch und sammelt es dort als hellen Saum.
+                val pool = clearness * max(0f, -facing) * 0.55f
+                r += (1f - r) * pool
+                g += (1f - g) * pool
+                b += (1f - b) * pool
                 val towards = -((edge[y * size + right] - edge[y * size + left]) * LIGHT_X +
                     (edge[down + x] - edge[up + x]) * LIGHT_Y) * size * 0.016f
-                val spark = ((max(0f, towards) * 1.25f + max(0f, -towards) * 0.70f + 0.16f) * rim * 2f * glass).coerceIn(0f, 1f)
+                val spark = ((max(0f, towards) * 1.25f + max(0f, -towards) * 0.70f + 0.16f + 0.20f * clearness) * rim * 2f *
+                    max(glass, clearness)).coerceIn(0f, 1f)
                 r += (1f - r) * spark
                 g += (1f - g) * spark
                 b += (1f - b) * spark
@@ -217,7 +315,7 @@ class IconRenderer {
                 r += (through.r - r) * tint
                 g += (through.g - g) * tint
                 b += (through.b - b) * tint
-                scene.symbol(index, r, g, b, a)
+                scene.symbol(index, r, g, b, a * (opacity + (1f - opacity) * spark))
             }
         }
     }
@@ -232,7 +330,7 @@ class IconRenderer {
         val halation = Rgb(palette.bounce)
         val dark = Rgb(palette.bottom.copy(lightness = palette.bottom.lightness * if (soft) 0.52f else 0.35f))
         val haloAmount = when (look.finish) {
-            Finish.NIGHT, Finish.TONAL -> 0.34f * look.material.glass
+            Finish.NIGHT, Finish.TONAL, Finish.TINTED -> 0.34f * look.material.glass
             Finish.CLEAR -> 0.10f
             Finish.ORIGINAL -> 0.10f * look.material.glass
             Finish.SOFT -> 0f
@@ -242,8 +340,11 @@ class IconRenderer {
                 val index = y * size + x
                 scene.mix(index, halation.r, halation.g, halation.b, halo[index] * haloAmount)
                 if (x < offsetX || y < offsetY) continue
-                val amount = shadow[(y - offsetY) * size + x - offsetX] * palette.shadow
+                val amount = shadow[(y - offsetY) * size + x - offsetX] * palette.shadow *
+                    // Unter einem Symbol aus Glas bleibt es hell, sonst sähe man durch es nur seinen eigenen Schatten.
+                    (1f - 0.75f * look.material.symbolGlass * alpha[index])
                 scene.mix(index, dark.r, dark.g, dark.b, amount)
+                scene.shade[index] = amount
             }
         }
     }
@@ -257,6 +358,11 @@ class IconRenderer {
         val bend = size * 0.17f * glass
         val line = max(0.8f, size * 0.0058f)
         val clear = look.finish == Finish.CLEAR
+        val transparency = look.transparency * 0.97f
+        // Oben fängt die Scheibe mehr Licht und wirkt dort dichter.
+        val spread = 0.12f * min(1f, transparency / 0.4f)
+        // Durchsichtiges Glas hat keinen Rahmen. Man erkennt es an Lichtbögen und an der Wölbung zum Rand.
+        val fluid = min(1f, transparency / 0.35f)
         val bright = clear || palette.top.lightness > 0.93f
         val soft = look.finish == Finish.SOFT
         // Helle Platten brauchen nur eine angedeutete Kante, sonst wirken sie wie Knöpfe.
@@ -284,22 +390,19 @@ class IconRenderer {
                 var r: Float
                 var g: Float
                 var b: Float
-                if (near > 0f && bend > 0f) {
+                val lensX = scene.bendX[index]
+                val lensY = scene.bendY[index]
+                if (near > 0f && bend > 0f || lensX != 0f || lensY != 0f) {
                     // Zum Rand hin holt das Glas Licht von weiter innen, Rot etwas weniger als Blau.
                     val shift = near * near * bend
-                    r = refract(scene.red, size, x, y, normalX, normalY, shift * 0.90f)
-                    g = refract(scene.green, size, x, y, normalX, normalY, shift)
-                    b = refract(scene.blue, size, x, y, normalX, normalY, shift * 1.10f)
+                    r = bilinear(scene.red, size, x - normalX * shift * 0.90f + lensX, y - normalY * shift * 0.90f + lensY)
+                    g = bilinear(scene.green, size, x - normalX * shift + lensX, y - normalY * shift + lensY)
+                    b = bilinear(scene.blue, size, x - normalX * shift * 1.10f + lensX, y - normalY * shift * 1.10f + lensY)
                 } else {
                     r = scene.red[index]
                     g = scene.green[index]
                     b = scene.blue[index]
                 }
-
-                val cover = scene.cover[index]
-                r += (scene.symbolRed[index] - r) * cover
-                g += (scene.symbolGreen[index] - g) * cover
-                b += (scene.symbolBlue[index] - b) * cover
 
                 val facing = normalX * LIGHT_X + normalY * LIGHT_Y
                 val towards = max(0f, facing)
@@ -307,7 +410,7 @@ class IconRenderer {
 
                 // Dunkler Saum innen trennt die Kante von der Fläche.
                 val seam = bump(distance, line * 3.2f, line * 2.4f) * (0.04f + 0.17f * glass) * (1f - 0.45f * abs(facing))
-                val seamAmount = seam * if (calm) 0.40f else 1f
+                val seamAmount = seam * (if (calm) 0.40f else 1f) * (1f - 0.8f * fluid)
                 r *= 1f - seamAmount
                 g *= 1f - seamAmount
                 b *= 1f - seamAmount
@@ -327,17 +430,26 @@ class IconRenderer {
                 g += (1f - g) * wash
                 b += (1f - b) * wash
 
-                val spark = 0.14f + 0.86f * towards * sqrt(towards) + 0.60f * away * sqrt(away)
-                val edge = (bump(distance, line * 0.9f, line) * spark * (0.25f + 0.85f * glass) * if (calm) 0.62f else 1f).coerceAtMost(1f)
+                val arc = 0.14f + 0.86f * towards * sqrt(towards) + 0.60f * away * sqrt(away)
+                // Bögen an zwei gegenüberliegenden Ecken, dazwischen läuft die Kante aus.
+                val swing = 1.10f * towards.pow(3) + 0.75f * away.pow(4)
+                val spark = arc + (swing - arc) * fluid
+                val edge = (bump(distance, line * (0.9f + 0.5f * fluid), line * (1f + 0.7f * fluid)) * spark * (0.25f + 0.85f * glass) * if (calm) 0.62f else 1f).coerceAtMost(1f)
                 r += (rim.r - r) * edge
                 g += (rim.g - g) * edge
                 b += (rim.b - b) * edge
 
-                val v = (y + 0.5f) / size
-                val plateAlpha = palette.alphaTop + (palette.alphaBottom - palette.alphaTop) * v
-                val body = if (plateAlpha >= 1f) 1f else {
-                    max(max(plateAlpha, cover), edge).let { it + (1f - it) * near * near * 0.35f }
+                // Das Symbol liegt auf der Scheibe. Beide lassen Licht durch, darum zählt jede mit ihrer eigenen Dichte.
+                val cover = scene.cover[index] * (1f - edge)
+                val plate = if (transparency <= 0f) 1f else {
+                    val base = (1f - transparency + spread * (1f - 2f * scene.v(y))).coerceIn(0.02f, 1f)
+                    val denser = 1f - (1f - max(edge, wash * 0.9f)) * (1f - near * near * (0.30f - 0.16f * fluid)) * (1f - scene.shade[index] * 0.55f)
+                    base + (1f - base) * denser
                 }
+                val body = cover + plate * (1f - cover)
+                r = (scene.symbolRed[index] * cover + r * plate * (1f - cover)) / body
+                g = (scene.symbolGreen[index] * cover + g * plate * (1f - cover)) / body
+                b = (scene.symbolBlue[index] * cover + b * plate * (1f - cover)) / body
                 image.pixels[index] = compose(r, g, b, body * mask, shadow, DITHER[(y and 3) * 4 + (x and 3)])
             }
         }

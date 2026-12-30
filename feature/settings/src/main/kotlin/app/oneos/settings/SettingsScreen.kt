@@ -1,6 +1,5 @@
 package app.oneos.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import app.oneos.data.AppSettings
 import app.oneos.data.Appearance
 import app.oneos.design.Divider
+import app.oneos.design.pageGround
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyphs
@@ -62,7 +62,7 @@ internal fun Page(
     GlassStage(
         modifier = modifier.fillMaxSize(),
         content = {
-            Column(Modifier.fillMaxSize().background(Theme.colors.ground).imePadding()) {
+            Column(Modifier.fillMaxSize().pageGround().imePadding()) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).statusBarsPadding()
                         .padding(horizontal = 18.dp)

@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.oneos.data.ReferenceEntity
 import app.oneos.design.CapsuleShape
+import app.oneos.design.pageGround
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyphs
@@ -103,7 +104,7 @@ fun DetailScreen(state: DetailState, note: String, actions: DetailActions, modif
     GlassStage(
         modifier = modifier.fillMaxSize(),
         content = {
-            Column(Modifier.fillMaxSize().background(colors.ground).verticalScroll(rememberScrollState()).imePadding()) {
+            Column(Modifier.fillMaxSize().pageGround().verticalScroll(rememberScrollState()).imePadding()) {
                 Box(Modifier.fillMaxWidth().height(332.dp), Alignment.Center) {
                     SceneryBackground(state.backdrop.scenery, Modifier.clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)))
                     Stage(state, Modifier.statusBarsPadding().padding(top = 26.dp))

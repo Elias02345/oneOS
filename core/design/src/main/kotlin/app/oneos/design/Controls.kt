@@ -1,10 +1,13 @@
 package app.oneos.design
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,15 +25,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -58,24 +58,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -92,7 +92,7 @@ internal fun Modifier.pressScale(source: MutableInteractionSource, amount: Float
     }
 }
 
-/** Hauptaktion einer Ansicht. Pro Ansicht höchstens eine. */
+/** Hauptaktion einer Ansicht aus getöntem Glas. Pro Ansicht höchstens eine. */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -102,9 +102,7 @@ fun PrimaryButton(
     enabled: Boolean = true,
 ) {
     val colors = Theme.colors
-    ButtonFrame(onClick, modifier, enabled, 54.dp, background = Modifier.background(colors.accent), colors.onAccent) {
-        ButtonContent(text, icon)
-    }
+    LiquidButton(text, onClick, modifier, icon, enabled, 54.dp, colors.accent, colors.onAccent)
 }
 
 /** Nebenaktion auf ruhigem Grund. */
@@ -119,9 +117,7 @@ fun SecondaryButton(
 ) {
     val colors = Theme.colors
     val content = if (danger) colors.danger else colors.ink
-    ButtonFrame(onClick, modifier, enabled, 48.dp, background = Modifier.background(colors.ink.copy(alpha = 0.08f)), content) {
-        ButtonContent(text, icon)
-    }
+    LiquidButton(text, onClick, modifier, icon, enabled, 48.dp, colors.ink.copy(alpha = 0.08f), content, elevated = false)
 }
 
 /** Schwebende Aktion über Bildern. */
@@ -132,22 +128,7 @@ fun GlassButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-) {
-    val source = remember { MutableInteractionSource() }
-    CompositionLocalProvider(LocalContentColor provides Theme.colors.ink) {
-        Row(
-            modifier = modifier
-                .pressScale(source)
-                .glass(CapsuleShape)
-                .clickable(source, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 20.dp)
-                .alpha(if (enabled) 1f else 0.45f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { ButtonContent(text, icon) }
-    }
-}
+) = LiquidButton(text, onClick, modifier, icon, enabled, 48.dp, Color.Unspecified, Theme.colors.ink)
 
 /** Runder Glasknopf mit Symbol. [label] beschreibt die Aktion für Vorlesehilfen. */
 @Composable
@@ -159,13 +140,13 @@ fun GlassIconButton(
     size: Dp = 48.dp,
     enabled: Boolean = true,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val liquid = rememberLiquid(appear = true)
     Box(
         modifier = modifier
-            .pressScale(source, 0.92f)
             .size(size)
-            .glass(CapsuleShape)
-            .clickable(source, LocalIndication.current, enabled, role = Role.Button, onClick = onClick),
+            .liquidTouch(liquid, enabled)
+            .glass(CapsuleShape, liquid = liquid)
+            .clickable(interactionSource = null, indication = null, enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Glyph(icon, label = label, color = Theme.colors.ink, modifier = Modifier.alpha(if (enabled) 1f else 0.4f))
@@ -188,30 +169,30 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun ButtonFrame(
+private fun LiquidButton(
+    text: String,
     onClick: () -> Unit,
     modifier: Modifier,
+    icon: ImageVector?,
     enabled: Boolean,
     height: Dp,
-    background: Modifier,
+    tint: Color,
     contentColor: Color,
-    content: @Composable RowScope.() -> Unit,
+    elevated: Boolean = true,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val liquid = rememberLiquid()
     CompositionLocalProvider(LocalContentColor provides contentColor) {
         Row(
             modifier = modifier
-                .pressScale(source)
                 .alpha(if (enabled) 1f else 0.42f)
-                .clip(CapsuleShape)
-                .then(background)
-                .clickable(source, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
+                .liquidTouch(liquid, enabled)
+                .glass(CapsuleShape, liquid = liquid, tint = tint, elevated = elevated && enabled)
+                .clickable(interactionSource = null, indication = null, enabled, role = Role.Button, onClick = onClick)
                 .defaultMinSize(minHeight = height)
-                .padding(horizontal = 24.dp, vertical = 10.dp),
+                .padding(horizontal = 22.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
+        ) { ButtonContent(text, icon) }
     }
 }
 
@@ -221,34 +202,72 @@ private fun RowScope.ButtonContent(text: String, icon: ImageVector?) {
     Text(text, style = Theme.type.label, maxLines = 2, align = TextAlign.Center)
 }
 
+/** Schalter mit gläsernem Knopf. Er lässt sich tippen und ziehen. */
 @Composable
 fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier) {
     val colors = Theme.colors
     val haptics = rememberHaptics()
-    val track by animateColorAsState(if (checked) colors.accent else colors.inkSoft.copy(alpha = 0.34f), label = "track")
-    val position by animateDpAsState(if (checked) 22.dp else 2.dp, motionSpec(Motion.settle()), label = "knob")
+    val droplet = rememberDroplet(if (checked) 1f else 0f, pace = 9f)
+    val current by rememberUpdatedState(checked)
+    val change by rememberUpdatedState(onChange)
+    LaunchedEffect(checked, droplet) { droplet.settle(if (checked) 1f else 0f) }
+    val surface = rememberLayerBackdrop()
+    val off = colors.inkSoft.copy(alpha = 0.34f)
     Box(
         modifier = modifier
             .toggleable(checked, interactionSource = null, indication = null, role = Role.Switch) {
                 haptics.confirm()
                 onChange(it)
             }
+            .pointerInput(droplet) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    droplet.grab()
+                    try {
+                        val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { event, _ -> event.consume() }
+                            ?: return@awaitEachGesture
+                        val start = droplet.position - (slop.position.x - down.position.x) / SWITCH_TRAVEL.toPx()
+                        horizontalDrag(slop.id) { event ->
+                            event.consume()
+                            droplet.drag((start + (event.position.x - down.position.x) / SWITCH_TRAVEL.toPx()).coerceIn(0f, 1f))
+                        }
+                        val on = droplet.target > 0.5f
+                        droplet.settle(if (on) 1f else 0f)
+                        if (on != current) {
+                            haptics.confirm()
+                            change(on)
+                        }
+                    } finally {
+                        droplet.letGo()
+                    }
+                }
+            }
             .semantics { contentDescription = label }
-            .size(52.dp, 48.dp),
+            .size(64.dp, 48.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.size(52.dp, 32.dp).clip(CapsuleShape).background(track), Alignment.CenterStart) {
-            Box(
-                Modifier
-                    .offset { IntOffset(position.roundToPx(), 0) }
-                    .size(28.dp)
-                    .dropShadow(CapsuleShape, Shadow(radius = 5.dp, color = Color.Black, alpha = 0.2f))
-                    .clip(CapsuleShape)
-                    .background(if (colors.isDark && checked) colors.onAccent else Color.White),
-            )
-        }
+        Box(
+            Modifier.size(64.dp, 28.dp)
+                .beneath(droplet, 38.dp, 24.dp, SWITCH_GROW_X, SWITCH_GROW_Y) {
+                    Offset((21.dp + SWITCH_TRAVEL * droplet.position).toPx(), 14.dp.toPx())
+                }
+                .layerBackdrop(surface).clip(CapsuleShape)
+                .drawBehind { drawRect(androidx.compose.ui.graphics.lerp(off, colors.accent, droplet.position.coerceIn(0f, 1f))) },
+        )
+        Box(
+            Modifier
+                .offset { IntOffset((2.dp + SWITCH_TRAVEL * droplet.position).roundToPx(), 0) }
+                .size(38.dp, 24.dp)
+                .droplet(droplet, surface, CapsuleShape, Color.White, SWITCH_GROW_X, SWITCH_GROW_Y),
+        )
     }
 }
+
+private val SWITCH_TRAVEL = 22.dp
+
+/** Angefasst wächst der Knopf auf gut 57 mal 38 dp und ragt damit klar über die Spur hinaus. */
+private const val SWITCH_GROW_X = 0.5f
+private const val SWITCH_GROW_Y = 0.58f
 
 /**
  * Regler, der das Material sofort verändert. Rastet an [snap] mit einem Tick ein.
@@ -272,8 +291,11 @@ fun Slider(
     val currentChange by rememberUpdatedState(onChange)
     val currentDone by rememberUpdatedState(onDone)
     val currentValue by rememberUpdatedState(value)
-    var dragging by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (dragging) 1f else 0f, motionSpec(Motion.settle()), label = "thumb")
+    val fraction = ((value - range.start) / span).coerceIn(0f, 1f)
+    // Der Griff folgt dem Wert federnd. Aus dem Tempo entsteht seine Dehnung.
+    val droplet = rememberDroplet(fraction, pace = 4f)
+    LaunchedEffect(fraction, droplet) { droplet.drag(fraction) }
+    val surface = rememberLayerBackdrop()
 
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -310,8 +332,10 @@ fun Slider(
                     }
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        droplet.grab()
                         val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
                         if (slop == null) {
+                            droplet.letGo()
                             // Ein Tippen auf die Spur setzt den Wert, vertikales Scrollen lässt ihn unverändert.
                             val moved = currentEvent.changes.any { abs(it.position.y - down.position.y) > viewConfiguration.touchSlop }
                             if (!moved) {
@@ -320,22 +344,24 @@ fun Slider(
                             }
                             return@awaitEachGesture
                         }
-                        dragging = true
                         move(slop.position.x)
                         horizontalDrag(slop.id) { change ->
                             change.consume()
                             move(change.position.x)
                         }
-                        dragging = false
+                        droplet.letGo()
                         currentDone()
                     }
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
-            val fraction = ((value - range.start) / span).coerceIn(0f, 1f)
             val travel = maxWidth - THUMB_WIDTH
             Box(
-                Modifier.fillMaxWidth().height(8.dp).clip(CapsuleShape).drawBehind {
+                Modifier.fillMaxWidth()
+                    .beneath(droplet, THUMB_WIDTH, 26.dp, THUMB_GROW_X, THUMB_GROW_Y) {
+                        Offset((THUMB_WIDTH / 2 + travel * droplet.position).toPx(), 22.dp.toPx())
+                    }
+                    .layerBackdrop(surface).padding(vertical = 18.dp).height(8.dp).clip(CapsuleShape).drawBehind {
                     if (trackBrush != null) {
                         drawRect(trackBrush)
                     } else {
@@ -344,7 +370,7 @@ fun Slider(
                         fun x(v: Float) = inset + (size.width - 2 * inset) * v
                         // Regler mit Mitte füllen von der Mitte aus.
                         val origin = if (snap != null && snap > range.start) x((snap - range.start) / span) else 0f
-                        val end = x(fraction)
+                        val end = x(droplet.position)
                         drawRoundRect(
                             color = colors.accent,
                             topLeft = Offset(minOf(origin, end), 0f),
@@ -356,23 +382,19 @@ fun Slider(
             )
             Box(
                 Modifier
-                    .offset { IntOffset((travel.toPx() * fraction).roundToInt(), 0) }
-                    .graphicsLayer {
-                        scaleX = 1f + 0.12f * grow
-                        scaleY = 1f + 0.16f * grow
-                    }
+                    .offset { IntOffset((travel.toPx() * droplet.position).roundToInt(), 0) }
                     .size(THUMB_WIDTH, 26.dp)
-                    .dropShadow(CapsuleShape, Shadow(radius = 8.dp, color = Color.Black, offset = DpOffset(0.dp, 2.dp), alpha = 0.22f))
-                    .clip(CapsuleShape)
-                    .background(if (colors.isDark) Color(0xFFF2F8F5) else Color.White),
+                    .droplet(droplet, surface, CapsuleShape, if (colors.isDark) Color(0xFFF2F8F5) else Color.White, THUMB_GROW_X, THUMB_GROW_Y),
             )
         }
     }
 }
 
 private val THUMB_WIDTH = 38.dp
+private const val THUMB_GROW_X = 0.42f
+private const val THUMB_GROW_Y = 0.5f
 
-/** Auswahl aus zwei bis vier kurzen Werten. */
+/** Auswahl aus zwei bis vier kurzen Werten. Der Tropfen lässt sich ziehen. */
 @Composable
 fun <T> Segmented(
     options: List<Pair<T, String>>,
@@ -381,46 +403,29 @@ fun <T> Segmented(
     modifier: Modifier = Modifier,
 ) {
     val colors = Theme.colors
-    val haptics = rememberHaptics()
     val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val position = remember { Animatable(index.toFloat()) }
-    val spec = motionSpec(Motion.settle<Float>())
-    LaunchedEffect(index) { position.animateTo(index.toFloat(), spec) }
-    BoxWithConstraints(
-        modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(16.dp)).background(colors.well).padding(4.dp),
-    ) {
-        val cell = maxWidth / options.size
-        Box(
-            Modifier
-                .offset { IntOffset((cell.toPx() * position.value).roundToInt(), 0) }
-                .width(cell)
-                .fillMaxHeight()
-                .dropShadow(RoundedCornerShape(12.dp), Shadow(radius = 5.dp, color = Color.Black, alpha = 0.10f))
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (colors.isDark) Color(0xFF34463E) else Color.White),
+    val shape = RoundedCornerShape(23.dp)
+    LiquidTrack(
+        count = options.size,
+        selected = index,
+        onSelect = { onSelect(options[it].first) },
+        dropletShape = RoundedCornerShape(19.dp),
+        dropletColor = if (colors.isDark) Color(0xFF34463E) else Color.White,
+        role = Role.RadioButton,
+        inset = 4.dp,
+        modifier = modifier.fillMaxWidth().height(46.dp),
+        base = rememberCanvasBackdrop { drawRect(colors.well) },
+        growX = 0.16f,
+        growY = 0.42f,
+        track = { Box(Modifier.matchParentSize().clip(shape).background(colors.well)) },
+    ) { position, active ->
+        Text(
+            options[position].second,
+            style = Theme.type.caption.copy(fontWeight = Theme.type.label.fontWeight),
+            color = if (active) colors.ink else colors.inkSoft,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
-        Row(Modifier.selectableGroup()) {
-            options.forEach { (value, label) ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .selectable(value == selected, interactionSource = null, indication = null, role = Role.RadioButton) {
-                            haptics.select()
-                            onSelect(value)
-                        }
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        style = Theme.type.caption.copy(fontWeight = Theme.type.label.fontWeight),
-                        color = if (value == selected) colors.ink else colors.inkSoft,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -474,19 +479,25 @@ fun TextInput(
 /** Eine Aktion in einer [GlassGroup]. */
 class GlassAction(val icon: ImageVector, val label: String, val active: Boolean = false, val onClick: () -> Unit)
 
-/** Zusammengehörige Aktionen teilen sich eine Glasfläche. */
+/** Zusammengehörige Aktionen teilen sich eine Glasfläche. Ändert sich ein Symbol, löst das neue das alte weich ab. */
 @Composable
 fun GlassGroup(actions: List<GlassAction>, modifier: Modifier = Modifier) {
-    Row(modifier.glass(CapsuleShape).padding(horizontal = 4.dp)) {
+    val liquid = rememberLiquid(appear = true)
+    Row(modifier.liquidTouch(liquid).glass(CapsuleShape, liquid = liquid).padding(horizontal = 4.dp)) {
         actions.forEach { action ->
             Box(
                 Modifier
                     .size(46.dp, 48.dp)
                     .clip(CapsuleShape)
-                    .clickable(role = Role.Button, onClick = action.onClick),
+                    .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = action.onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Glyph(action.icon, label = action.label, color = if (action.active) Theme.colors.accent else Theme.colors.ink)
+                val spec = motionSpec(Motion.liquid<Float>())
+                AnimatedContent(
+                    action.icon,
+                    transitionSpec = { (scaleIn(spec, 0.5f) + fadeIn(spec)) togetherWith (scaleOut(spec, 0.5f) + fadeOut(spec)) },
+                    label = "symbol",
+                ) { icon -> Glyph(icon, label = action.label, color = if (action.active) Theme.colors.accent else Theme.colors.ink) }
             }
         }
     }
@@ -504,6 +515,7 @@ fun Stepper(
 ) {
     val colors = Theme.colors
     val haptics = rememberHaptics()
+    val liquid = rememberLiquid()
 
     @Composable
     fun Step(symbol: String, label: String, action: (() -> Unit)?) = Box(
@@ -518,7 +530,10 @@ fun Stepper(
         contentAlignment = Alignment.Center,
     ) { Text(symbol, style = Theme.type.title) }
 
-    Row(modifier.clip(CapsuleShape).background(colors.well), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier.liquidTouch(liquid).glass(CapsuleShape, liquid = liquid, tint = colors.well, elevated = false),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Step("−", decreaseLabel, onDecrease)
         Text(text, style = Theme.type.label, modifier = Modifier.defaultMinSize(minWidth = 64.dp), align = TextAlign.Center)
         Step("+", increaseLabel, onIncrease)

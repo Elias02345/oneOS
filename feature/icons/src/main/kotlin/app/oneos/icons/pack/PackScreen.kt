@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import app.oneos.device.InstalledPackState
 import app.oneos.device.ThemePark
 import app.oneos.design.CapsuleShape
+import app.oneos.design.pageGround
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyphs
@@ -69,7 +70,7 @@ fun PackScreen(state: PackState, actions: PackActions, modifier: Modifier = Modi
     GlassStage(
         modifier = modifier.fillMaxSize(),
         content = {
-            Column(Modifier.fillMaxSize().background(Theme.colors.ground).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize().pageGround().verticalScroll(rememberScrollState())) {
                 PackCover(state)
                 Column(
                     Modifier.padding(horizontal = 20.dp).padding(top = 22.dp, bottom = 28.dp).navigationBarsPadding(),

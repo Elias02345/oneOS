@@ -35,12 +35,15 @@ import app.oneos.design.GlassButton
 import app.oneos.design.GlassWeight
 import app.oneos.design.Glyph
 import app.oneos.design.Glyphs
+import app.oneos.design.LiquidSwap
 import app.oneos.design.Motion
 import app.oneos.design.PrimaryButton
 import app.oneos.design.Text
 import app.oneos.design.Theme
 import app.oneos.design.glass
+import app.oneos.design.liquidTouch
 import app.oneos.design.motionSpec
+import app.oneos.design.rememberLiquid
 import app.oneos.generation.GenerationProblem
 import app.oneos.icons.R
 import app.oneos.icons.formatCost
@@ -48,7 +51,16 @@ import app.oneos.icons.text
 
 /** Zeigt den nächsten sinnvollen Schritt: laufender Batch, offene Meldung, Zeichnen oder Pack bauen. */
 @Composable
-internal fun SetFooter(state: SetState, actions: SetActions) {
+internal fun SetFooter(state: SetState, actions: SetActions) = LiquidSwap(state, key = ::footerKind) { FooterContent(it, actions) }
+
+/** Nur ein anderer Schritt tauscht das Glas aus. Fortschritt ändert den Inhalt an Ort und Stelle. */
+private fun footerKind(state: SetState): Any? = when (val batch = state.batch?.takeIf { it.isOpen || !it.batch.acknowledged }) {
+    null -> listOf(state.icons.isNullOrEmpty(), state.drawn == 0, state.open.isEmpty())
+    else -> listOf(batch.batch.id, batch.batch.kind, batch.batch.state == BatchState.FINISHED, state.drawn == 0, state.open.isEmpty())
+}
+
+@Composable
+private fun FooterContent(state: SetState, actions: SetActions) {
     val batch = state.batch
     when {
         batch != null && batch.batch.kind == BatchKind.SAMPLE && !batch.batch.acknowledged && batch.batch.state != BatchState.CANCELLED ->
@@ -100,11 +112,13 @@ private fun FooterMessage(
     onClick: () -> Unit,
     onClose: (() -> Unit)? = null,
 ) {
+    val liquid = rememberLiquid()
     Row(
         Modifier
             .fillMaxWidth()
-            .glass(RoundedCornerShape(26.dp), GlassWeight.BAR)
-            .clickable(role = Role.Button, onClick = onClick)
+            .liquidTouch(liquid)
+            .glass(RoundedCornerShape(26.dp), GlassWeight.BAR, liquid)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .heightIn(min = 68.dp)
             .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -149,11 +163,13 @@ private fun BatchBar(progress: BatchProgress, actions: SetActions) {
         motionSpec(Motion.gentle()),
         label = "progress",
     )
+    val liquid = rememberLiquid()
     Row(
         Modifier
             .fillMaxWidth()
-            .glass(RoundedCornerShape(26.dp), GlassWeight.BAR)
-            .clickable(role = Role.Button, onClick = actions.openProgress)
+            .liquidTouch(liquid)
+            .glass(RoundedCornerShape(26.dp), GlassWeight.BAR, liquid)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = actions.openProgress)
             .heightIn(min = 68.dp)
             .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),

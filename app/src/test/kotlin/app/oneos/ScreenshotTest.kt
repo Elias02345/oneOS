@@ -1,9 +1,20 @@
 package app.oneos
 
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import app.oneos.data.AppSettings
 import app.oneos.data.BatchEntity
 import app.oneos.data.BatchKind
@@ -11,9 +22,9 @@ import app.oneos.data.BatchProgress
 import app.oneos.data.BatchState
 import app.oneos.data.JobEntity
 import app.oneos.data.JobState
-import app.oneos.data.SignInState
 import app.oneos.data.ReferenceEntity
 import app.oneos.data.SceneryKind
+import app.oneos.data.SignInState
 import app.oneos.data.VersionEntity
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyphs
@@ -49,14 +60,15 @@ import app.oneos.icons.set.SetState
 import app.oneos.icons.styles.EditorActions
 import app.oneos.icons.styles.EditorState
 import app.oneos.icons.styles.EditorTab
+import app.oneos.icons.styles.StageLight
 import app.oneos.icons.styles.StyleEditorScreen
 import app.oneos.icons.styles.StylesScreen
 import app.oneos.icons.styles.StylesState
 import app.oneos.model.BuiltInStyle
 import app.oneos.model.PromptTemplate
 import app.oneos.model.PromptValues
-import app.oneos.settings.CheckState
 import app.oneos.settings.ChatGptState
+import app.oneos.settings.CheckState
 import app.oneos.settings.ProviderActions
 import app.oneos.settings.ProviderScreen
 import app.oneos.settings.ProviderState
@@ -70,11 +82,6 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 
 /** Zeichnet jede Ansicht in Hell und Dunkel in den Maßen eines Galaxy S. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -88,7 +95,7 @@ class ScreenshotTest(private val dark: Boolean) {
     private val color = BuiltInStyle.ORIGINAL.create()
     private val openAi = AppSettings(provider = ProviderId.OPENAI, consented = setOf(ProviderId.OPENAI))
 
-    private fun capture(name: String, language: String = "de", content: @Composable () -> Unit) {
+    private fun capture(name: String, language: String = "de", prepare: ComposeTestRule.() -> Unit = {}, content: @Composable () -> Unit) {
         if (language != "de") RuntimeEnvironment.setQualifiers("+$language")
         compose.setContent {
             OneOsTheme(dark) {
@@ -96,6 +103,8 @@ class ScreenshotTest(private val dark: Boolean) {
             }
         }
         if (compose.mainClock.autoAdvance) compose.waitForIdle() else compose.mainClock.advanceTimeBy(600)
+        compose.prepare()
+        if (compose.mainClock.autoAdvance) compose.waitForIdle()
         compose.onRoot().captureRoboImage(
             "src/test/screenshots/$name-${if (dark) "dunkel" else "hell"}.png",
             roborazziOptions = RoborazziOptions(
@@ -289,6 +298,51 @@ class ScreenshotTest(private val dark: Boolean) {
 
     @Test
     fun stilMaterial() = capture("31-stil-material") { StyleEditorScreen(editor(BuiltInStyle.SOFT), EditorActions()) }
+
+    @Test
+    fun stilRauchglas() = capture("33-stil-rauchglas") {
+        StyleEditorScreen(editor(BuiltInStyle.SMOKE), EditorActions(), initialStage = StageLight.VIVID)
+    }
+
+    @Test
+    fun stilSchichtglas() = capture("34-stil-schichtglas") { StyleEditorScreen(editor(BuiltInStyle.STACKED), EditorActions()) }
+
+    @Test
+    fun stileGlas() = capture("35-stile-glas") {
+        WithTabs(1) {
+            StylesScreen(StylesState(BuiltInStyle.entries.drop(5).map { it.create() }, color.id, SampleApps.icons(4, 4), backdrop), {}, {})
+        }
+    }
+
+    /** Finger auf der Tab-Leiste: Der Tropfen ist eine klare Linse zwischen zwei Bereichen. */
+    @Test
+    fun leisteGezogen() = capture("36-leiste-gezogen", prepare = {
+        onRoot().performTouchInput {
+            down(Offset(width * 0.24f, height - 42.dp.toPx()))
+            moveBy(Offset(30.dp.toPx(), 0f))
+            moveBy(Offset(30.dp.toPx(), 0f))
+        }
+    }) { WithTabs(0) { SetScreen(set(20), SetActions()) } }
+
+    /** Icons laufen unter der Leiste durch: Ihre Farben zerfließen am Rand, die Beschriftung bleibt lesbar. */
+    @Test
+    fun leisteUeberIcons() = capture("37-leiste-ueber-icons", prepare = {
+        onRoot().performTouchInput { swipe(Offset(width / 2f, height * 0.7f), Offset(width / 2f, height * 0.7f - 44.dp.toPx()), 600) }
+    }) {
+        val many = remember { SampleApps.icons(20).let { icons -> icons + icons.map { it.copy(id = it.id + "2") } } }
+        WithTabs(1) { SetScreen(set(20).copy(icons = many), SetActions()) }
+    }
+
+    /** Angefasst wird der Knopf zur klaren Linse über der Spur. */
+    @Test
+    fun knopfSchalter() = capture("38-schalter-gedrueckt", prepare = {
+        onNodeWithContentDescription("Transparenz reduzieren").performTouchInput { down(center) }
+    }) { WithTabs(2) { SettingsScreen(openAi, "1.0.0", SettingsActions()) } }
+
+    @Test
+    fun knopfRegler() = capture("39-regler-gedrueckt", prepare = {
+        onNodeWithContentDescription("Glastönung").performTouchInput { down(Offset(width * 0.45f, centerY)) }
+    }) { WithTabs(2) { SettingsScreen(openAi, "1.0.0", SettingsActions()) } }
 
     @Test
     fun stilPrompt() = capture("32-stil-prompt") {

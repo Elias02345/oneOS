@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,26 +23,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow as ComposeShadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 
 /** Vorgaben des Nutzers für das Glas der Oberfläche. */
@@ -55,7 +59,7 @@ data class GlassSettings(
 )
 
 enum class GlassMode {
-    /** Unschärfe und Lichtbrechung am Rand. */
+    /** Brechung und Spiegelung mit [optics]. */
     REFRACTIVE,
 
     /** Nur Unschärfe, für Geräte ohne Laufzeit-Shader. */
@@ -85,7 +89,8 @@ fun GlassStage(
     val environment = remember(backdrop, current.mode, current.tint) {
         GlassEnvironment(backdrop.takeIf { current.mode != GlassMode.SOLID }, current.mode, current.tint)
     }
-    Box(modifier.fillMaxSize()) {
+    // Solange sich etwas bewegt, soll der Bildschirm mit voller Rate laufen. In Ruhe zeichnet die App nichts.
+    Box(modifier.fillMaxSize().preferredFrameRate(FrameRateCategory.High)) {
         Box(
             modifier = Modifier.matchParentSize().layerBackdrop(backdrop),
             content = content,
@@ -94,52 +99,113 @@ fun GlassStage(
     }
 }
 
-enum class GlassWeight(internal val blur: Dp, internal val lensHeight: Dp, internal val lensAmount: Dp) {
-    /** Knöpfe und kleine Leisten. */
-    CONTROL(blur = 5.dp, lensHeight = 14.dp, lensAmount = 26.dp),
-
-    /** Tab-Leiste und größere schwebende Flächen. */
-    BAR(blur = 9.dp, lensHeight = 20.dp, lensAmount = 38.dp),
-
-    /** Sheets tragen Text und streuen deshalb am stärksten. */
-    SHEET(blur = 40.dp, lensHeight = 22.dp, lensAmount = 34.dp),
+/** Inhalt auf dichtem Glas. Bedienelemente darin sind getönt, brechen aber nicht die Seite unter dem Glas. */
+@Composable
+fun OnGlass(content: @Composable () -> Unit) {
+    val current = LocalGlass.current
+    CompositionLocalProvider(LocalGlass provides GlassEnvironment(null, current.mode, current.tint), content = content)
 }
 
-/** Legt eine Glasfläche unter den Inhalt und beschneidet ihn auf [shape]. */
-fun Modifier.glass(shape: CornerBasedShape, weight: GlassWeight = GlassWeight.CONTROL): Modifier = composed {
+enum class GlassWeight(
+    internal val blur: Dp,
+    internal val bevel: Dp,
+    internal val depth: Dp,
+    /** So viel wächst die Fläche unter dem Finger. */
+    internal val swell: Float,
+    /** Mindestdichte. Je mehr Text eine Fläche trägt, desto dichter ist sie auch bei klarer Einstellung. */
+    internal val density: Float,
+) {
+    /** Knöpfe und kleine Leisten. */
+    CONTROL(blur = 3.dp, bevel = 16.dp, depth = 24.dp, swell = 7f, density = 0.12f),
+
+    /** Tab-Leiste und größere schwebende Flächen. */
+    BAR(blur = 5.dp, bevel = 24.dp, depth = 34.dp, swell = 5f, density = 0.28f),
+
+    /** Sheets tragen Text und streuen deshalb am stärksten. */
+    SHEET(blur = 40.dp, bevel = 26.dp, depth = 30.dp, swell = 0f, density = 0.70f),
+}
+
+/**
+ * Legt eine Glasfläche unter den Inhalt und beschneidet ihn auf [shape].
+ *
+ * Mit [liquid] reagiert sie auf Berührung. [tint] färbt das Glas, etwa für die Hauptaktion.
+ * Im ruhigen Inhalt gibt es nichts zu brechen, dort bleiben Farbe und Bewegung.
+ */
+fun Modifier.glass(
+    shape: CornerBasedShape,
+    weight: GlassWeight = GlassWeight.CONTROL,
+    liquid: Liquid? = null,
+    tint: Color = Color.Unspecified,
+    elevated: Boolean = true,
+    /** Nimmt das fertige Glas auf, damit ein Tropfen darauf es noch einmal brechen kann. */
+    export: LayerBackdrop? = null,
+    layer: (GraphicsLayerScope.() -> Unit)? = null,
+): Modifier = composed {
     val colors = Theme.colors
     val environment = LocalGlass.current
-    val backdrop = environment.backdrop
-    // Je mehr Text eine Fläche trägt, desto dichter ist sie auch bei klarer Einstellung.
-    val floor = when (weight) {
-        GlassWeight.CONTROL -> 0f
-        GlassWeight.BAR -> 0.28f
-        GlassWeight.SHEET -> 0.70f
+    val tinted = tint != Color.Unspecified
+    val deform: (GraphicsLayerScope.() -> Unit)? = if (liquid == null && layer == null) null else {
+        {
+            layer?.invoke(this)
+            liquid?.run { deform(weight.swell) }
+        }
     }
-    val tint = floor + (1f - floor) * environment.tint
-    val fill = lerp(colors.glassClear, colors.glassTinted, tint)
-    if (backdrop == null) return@composed solidGlass(shape, colors)
-
-    val refractive = environment.mode == GlassMode.REFRACTIVE
+    if (environment.mode == GlassMode.SOLID || environment.backdrop == null && !tinted) {
+        return@composed (if (deform == null) this else graphicsLayer(deform)).solidGlass(shape, colors, tint, elevated, liquid)
+    }
+    val dense = weight.density + (1f - weight.density) * environment.tint
+    val refractive = environment.mode == GlassMode.REFRACTIVE && environment.backdrop != null
+    val tone = GlassTone(
+        transmit = if (colors.isDark) lerp(1f, 0.12f, dense * dense) else lerp(0.86f, 0.10f, dense),
+        shade = if (colors.isDark) 1.3f else 0f,
+        body = colors.glassTinted.copy(alpha = 1f),
+        // Helles Glas hellt auf, ohne die Farben dahinter zu bleichen. Unter langem Text bleibt es ruhiger.
+        chroma = if (colors.isDark) 0f else if (weight == GlassWeight.SHEET) 0.25f else 0.6f,
+        saturation = if (colors.isDark) 1.4f else 1.15f,
+        tint = if (tinted) tint.copy(alpha = tint.alpha * 0.82f) else Color.Transparent,
+        mirror = if (tinted) 0f else if (weight == GlassWeight.SHEET) 0.12f else 1f,
+        opaque = true,
+    )
+    val fill = when {
+        !tinted -> lerp(colors.glassClear, colors.glassTinted, dense)
+        // Über Inhalten schimmert es durch die Farbe, auf ruhigem Grund bleibt sie satt.
+        environment.backdrop != null -> tint.copy(alpha = tint.alpha * 0.86f)
+        else -> tint
+    }
     drawBackdrop(
-        backdrop = backdrop,
+        backdrop = environment.backdrop ?: emptyBackdrop(),
         shape = { shape },
         effects = {
-            vibrancy()
-            blur((if (refractive) weight.blur else weight.blur * 1.6f).toPx())
-            if (refractive) lens(weight.lensHeight.toPx(), weight.lensAmount.toPx(), depthEffect = true)
+            if (environment.backdrop == null) return@drawBackdrop
+            if (refractive) {
+                // Unter dem Finger wölbt sich das Glas stärker und bricht deshalb mehr.
+                val curve = (liquid?.presence ?: 1f).coerceAtLeast(0f) * (1f + 0.45f * (liquid?.activity ?: 0f))
+                optics(weight.bevel, weight.depth * curve, tone, zoom = 1f + 0.03f * (liquid?.activity ?: 0f)) { blur(weight.blur.toPx()) }
+            } else {
+                vibrancy()
+                blur((weight.blur * 2f).toPx())
+            }
         },
-        highlight = { Highlight.Default.copy(alpha = if (colors.isDark) 0.75f else 1f) },
+        highlight = null,
         shadow = {
-            Shadow(radius = 22.dp, offset = DpOffset(0.dp, 6.dp), color = Color.Black.copy(alpha = if (colors.isDark) 0.34f else 0.13f))
+            if (!elevated) null else {
+                Shadow(radius = 24.dp, offset = DpOffset(0.dp, 7.dp), color = Color.Black.copy(alpha = if (colors.isDark) 0.30f else 0.13f))
+            }
         },
-        innerShadow = { InnerShadow(radius = 5.dp, offset = DpOffset(0.dp, 0.dp), color = colors.glassEdge) },
-        onDrawSurface = { drawRect(fill) },
+        layerBlock = deform,
+        exportedBackdrop = export,
+        onDrawSurface = {
+            if (!refractive) {
+                drawRect(fill)
+                liquid?.run { brighten() }
+            }
+        },
     ).clip(shape)
 }
 
-private fun Modifier.solidGlass(shape: CornerBasedShape, colors: Colors): Modifier = this
-    .dropShadow(
+private fun Modifier.solidGlass(shape: CornerBasedShape, colors: Colors, tint: Color, elevated: Boolean, liquid: Liquid?): Modifier {
+    val tinted = tint != Color.Unspecified
+    val shadow = if (!elevated) Modifier else Modifier.dropShadow(
         shape,
         ComposeShadow(
             radius = 18.dp,
@@ -148,9 +214,11 @@ private fun Modifier.solidGlass(shape: CornerBasedShape, colors: Colors): Modifi
             alpha = if (colors.isDark) 0.32f else 0.11f,
         ),
     )
-    .clip(shape)
-    .background(colors.glassSolid)
-    .border(1.dp, colors.hairline, shape)
+    return then(shadow)
+        .clip(shape)
+        .background(if (tinted) tint else colors.glassSolid)
+        .drawBehind { liquid?.run { brighten() } }
+}
 
 val CapsuleShape: CornerBasedShape = RoundedCornerShape(50)
 

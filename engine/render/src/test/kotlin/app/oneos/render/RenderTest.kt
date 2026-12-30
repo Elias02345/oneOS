@@ -4,6 +4,8 @@ import app.oneos.model.Finish
 import app.oneos.model.Ground
 import app.oneos.model.Material
 import app.oneos.model.PixelImage
+import app.oneos.model.Stack
+import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
@@ -176,6 +178,51 @@ class RenderTest {
             val other = renderer.render(glyph, base.copy(material = material), 128)
             assertThat(other.pixels).isNotEqualTo(icon.pixels)
         }
+    }
+
+    @Test
+    fun `durchsichtiges Glas lässt den Hintergrund durch, das Symbol bleibt lesbar`() {
+        val glyph = checkNotNull(Glyph.prepare(disc(128, 128, 60, -1)))
+        fun alphas(material: Material): Pair<Int, Int> {
+            val icon = IconRenderer().render(glyph, Look(Finish.NIGHT, material, green, green), 192)
+            return icon.alphaAt(96, 36) to icon.alphaAt(96, 96)
+        }
+        val (solidPlate, solidSymbol) = alphas(Material())
+        assertThat(solidPlate).isEqualTo(255)
+        assertThat(solidSymbol).isEqualTo(255)
+        val (halfPlate, _) = alphas(Material(transparency = 0.5f))
+        val (clearPlate, clearSymbol) = alphas(Material(transparency = 0.9f))
+        assertThat(halfPlate).isIn(Range.closed(110, 190))
+        assertThat(clearPlate).isLessThan(90)
+        assertThat(clearSymbol).isAtLeast(240)
+        val (_, glassSymbol) = alphas(Material(transparency = 0.9f, symbolGlass = 1f))
+        assertThat(glassSymbol).isIn(Range.closed(70, 200))
+    }
+
+    @Test
+    fun `dunkles durchsichtiges Glas nimmt den Ton des Hintergrunds an`() {
+        val glyph = checkNotNull(Glyph.prepare(disc(128, 128, 60, -1)))
+        val icon = IconRenderer().render(glyph, Look(Finish.NIGHT, Material(transparency = 0.5f), -1, green), 192)
+        for (wall in listOf(0xFFE4572E.toInt(), 0xFF2B58C4.toInt())) {
+            val pixel = icon.pixels[36 * 192 + 96]
+            val alpha = (pixel ushr 24) / 255f
+            fun mix(shift: Int) = ((pixel shr shift and 0xFF) * alpha + (wall shr shift and 0xFF) * (1f - alpha)).toInt() shl shift
+            val seen = OkColor.toLch((0xFF shl 24) or mix(16) or mix(8) or mix(0))
+            assertThat(ColorAnalysis.hueDistance(seen.hue, OkColor.toLch(wall).hue)).isLessThan(20f)
+            assertThat(seen.lightness).isLessThan(OkColor.toLch(wall).lightness)
+        }
+    }
+
+    @Test
+    fun `gestapelte Scheiben zeigen eine zweite Kante`() {
+        val glyph = checkNotNull(Glyph.prepare(disc(128, 128, 60, -1)))
+        val pictures = Stack.entries.map { stack ->
+            IconRenderer().render(glyph, Look(Finish.TINTED, Material(stack = stack), green, green), 192)
+        }
+        assertThat(pictures.map { it.pixels.contentHashCode() }.toSet()).hasSize(3)
+        // Versetzt bleibt links oben frei, weil dort nur die hintere Scheibe fehlt.
+        assertThat(pictures[Stack.OFFSET.ordinal].alphaAt(16, 24)).isLessThan(40)
+        assertThat(pictures[Stack.SINGLE.ordinal].alphaAt(24, 40)).isGreaterThan(60)
     }
 
     private fun extent(glyph: Glyph): Int {

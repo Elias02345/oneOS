@@ -1,0 +1,127 @@
+/* Liquid Glass fürs Web. Farben über die Variablen anpassen, den Rest macht liquid-glass.js. */
+:root {
+  --lg-ink: #0f1a1f;
+  --lg-ink-soft: #4b5b62;
+  --lg-accent: #0a6a56;
+  --lg-on-accent: #f3fffb;
+  --lg-fill: rgb(247 251 251 / 0.44);
+  --lg-fill-bar: rgb(247 251 251 / 0.56);
+  --lg-fill-sheet: rgb(247 251 251 / 0.82);
+  --lg-solid: #f8fbfb;
+  --lg-shadow: 0 6px 22px rgb(0 0 0 / 0.13);
+  --lg-droplet: rgb(255 255 255 / 0.30);
+}
+
+[data-lg-theme="dark"] {
+  --lg-ink: #edf4f4;
+  --lg-ink-soft: #a3b3b6;
+  --lg-accent: #62d9ae;
+  --lg-on-accent: #042418;
+  --lg-fill: rgb(12 21 25 / 0.55);
+  --lg-fill-bar: rgb(12 21 25 / 0.62);
+  --lg-fill-sheet: rgb(14 22 26 / 0.84);
+  --lg-solid: #1a2427;
+  --lg-shadow: 0 6px 22px rgb(0 0 0 / 0.34);
+  --lg-droplet: rgb(255 255 255 / 0.08);
+}
+
+.lg {
+  position: relative;
+  isolation: isolate;
+  color: var(--lg-ink);
+  border-radius: var(--lg-radius, 999px);
+  box-shadow: var(--lg-shadow);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Das Glas selbst liegt unter dem Inhalt. So bleibt Text scharf, egal was der Filter macht. */
+.lg-body {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--lg-tint, var(--lg-fill));
+  -webkit-backdrop-filter: blur(var(--lg-blur, 5px)) saturate(1.5);
+  backdrop-filter: blur(var(--lg-blur, 5px)) saturate(1.5);
+}
+
+.lg-bar { --lg-fill: var(--lg-fill-bar); }
+.lg-sheet { --lg-fill: var(--lg-fill-sheet); --lg-radius: 34px; }
+
+.lg-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 50px;
+  min-width: 50px;
+  padding: 0 22px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lg-button.lg-primary { --lg-tint: color-mix(in srgb, var(--lg-accent) 86%, transparent); color: var(--lg-on-accent); }
+.lg-button:disabled { opacity: 0.42; box-shadow: none; }
+.lg-button:focus-visible, .lg-switch:focus-visible { outline: 3px solid var(--lg-accent); outline-offset: 3px; }
+
+/* Spur mit Tropfen */
+.lg-track { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 5px; touch-action: pan-y; user-select: none; }
+.lg-track > button, .lg-copy > span {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 92px;
+  height: 54px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lg-track > .lg-copy { position: absolute; inset: 5px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; color: var(--lg-accent); pointer-events: none;
+  /* Die Farbe des Tropfens liegt unter der Schrift, damit sie kräftig bleibt. */
+  background: color-mix(in srgb, var(--lg-droplet) calc(100% - 90% * var(--lg-lift, 0)), transparent); }
+.lg-droplet {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  height: 54px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+/* Der Schatten liegt über dem Glas, sonst zöge die Linse ihn als dunklen Ring in ihren Rand. */
+.lg-droplet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 calc(2px + 4px * var(--lg-lift, 0)) calc(7px + 9px * var(--lg-lift, 0)) rgb(0 0 0 / 0.24);
+}
+/* Kein will-change, filter oder opacity an den Eltern: Das Glas sähe dann nicht mehr, was unter ihm liegt. */
+.lg-window { position: absolute; inset: -12px; border-radius: inherit; clip-path: inset(12px round 99px); }
+.lg-track:has(:focus-visible) > .lg-droplet { outline: 3px solid var(--lg-accent); outline-offset: 3px; }
+
+/* Schalter. In Ruhe ein weißer Knopf, angefasst eine klare Linse, die über die Spur hinausragt. */
+.lg-switch { position: relative; width: 64px; height: 28px; border: 0; padding: 0; border-radius: 999px; cursor: pointer; touch-action: pan-y;
+  background: color-mix(in srgb, var(--lg-accent) calc(var(--lg-at, 0) * 100%), color-mix(in srgb, var(--lg-ink-soft) 34%, transparent)); }
+.lg-switch::before { content: ""; position: absolute; inset: -10px; }
+.lg-switch > .lg-droplet { top: 2px; left: 2px; width: 38px; height: 24px; }
+.lg-switch > .lg-droplet > .lg-window { inset: -10px; clip-path: inset(10px round 99px); background: rgb(255 255 255 / calc(1 - var(--lg-lift, 0))); }
+
+/* Ohne Transparenz: deckende Flächen, gleiche Form. */
+@media (prefers-reduced-transparency: reduce) {
+  .lg-body { background: var(--lg-tint, var(--lg-solid)); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+@media (prefers-contrast: more) {
+  .lg-body { background: var(--lg-tint, var(--lg-solid)); border: 2px solid var(--lg-ink); }
+}
