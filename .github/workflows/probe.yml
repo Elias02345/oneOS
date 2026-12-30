@@ -40,7 +40,7 @@ jobs:
           echo "FILTER1 $(adb shell '/data/local/tmp/app-filter /system/bin/grep Seccomp /proc/self/status' | tr '\r\n' '  ')"
           D=$(adb shell pm path app.oneos | tr -d '\r' | sed 's/package://;s/base.apk//')
           echo "FILTER2 $(adb shell "/data/local/tmp/app-filter ${D}lib/arm64/libcodex.so --version; echo rc \$?" | tr '\r\n' '  ')"
-          echo "FILTER3 $(adb shell "/data/local/tmp/app-filter /system/bin/getenforce; echo rc \$?" 2>&1 | tr '\r\n' '  ')"
+          echo "FILTER3 $(adb shell "/data/local/tmp/app-filter /system/bin/mount -t tmpfs x /mnt; echo rc \$?" 2>&1 | tr '\r\n' '  ')"
           adb shell setprop wrap.app.oneos /data/local/tmp/app-filter
           (sleep 6; for i in 1 2 3 4 5 6; do for p in $(adb shell pidof app.oneos libcodex.so); do echo "PROC $p $(adb shell "cat /proc/$p/comm; grep Seccomp: /proc/$p/status" | tr '\r\n' '  ')"; done; sleep 2; done) &
           adb shell am instrument -w -e class app.oneos.CodexTest app.oneos.test/androidx.test.runner.AndroidJUnitRunner
