@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.3.0
+
+- Tab-Leiste, Umschalter, Schalter und Regler berechnen ihre Linse nur noch, während man sie bewegt. In Ruhe liegt dort eine einfache Fläche
+- Die Pille behält beim Überschwingen auf allen Seiten ihre Tönung
+
 ## 1.2.0
 
 Icons:

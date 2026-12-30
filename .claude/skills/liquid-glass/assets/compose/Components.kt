@@ -92,7 +92,6 @@ fun LiquidTabBar(
         base = if (LocalGlass.current.mode == GlassMode.SOLID) solid else surface,
         growX = 0.34f,
         growY = 0.44f,
-        solidBody = true,
         track = { Box(Modifier.matchParentSize().glass(CapsuleShape, GlassWeight.BAR, liquid, export = surface)) },
         item = item,
     )
@@ -176,11 +175,9 @@ fun LiquidSwitch(checked: Boolean, onChange: (Boolean) -> Unit, label: String, m
                 .layerBackdrop(surface).clip(CapsuleShape)
                 .drawBehind { drawRect(lerp(off, colors.accent, droplet.position.coerceIn(0f, 1f))) },
         )
-        Box(
-            Modifier
-                .offset { IntOffset((2.dp + SWITCH_TRAVEL * droplet.position).roundToPx(), 0) }
-                .size(38.dp, 24.dp)
-                .droplet(droplet, surface, CapsuleShape, Color.White, SWITCH_GROW_X, SWITCH_GROW_Y),
+        DropletBody(
+            droplet, surface, CapsuleShape, Color.White, SWITCH_GROW_X, SWITCH_GROW_Y,
+            Modifier.offset { IntOffset((2.dp + SWITCH_TRAVEL * droplet.position).roundToPx(), 0) }.size(38.dp, 24.dp),
         )
     }
 }

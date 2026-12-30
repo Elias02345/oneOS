@@ -1,6 +1,7 @@
 package liquidglass
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -27,25 +28,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.shadow.Shadow as RestShadow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -76,6 +81,9 @@ internal class Droplet(
 
     /** 0 in Ruhe, 1 angefasst. Auch unterwegs hebt sich das Glas ein Stück ab. */
     val lift: Float get() = if (calm) 0f else maxOf(hold.value, (abs(travel.value - travel.targetValue) * 1.6f).coerceAtMost(0.85f))
+
+    /** Ob gerade eine Linse zu sehen ist. In Ruhe zeigt eine einfache Fläche dasselbe und kostet fast nichts. */
+    val awake: Boolean get() = lift > 0.004f || stretch > 0.004f
 
     /** Dehnung in Bewegungsrichtung, 0 bis 1. */
     val stretch: Float get() = if (calm) 0f else (abs(travel.velocity) / pace).coerceAtMost(1f)
@@ -115,53 +123,78 @@ internal fun rememberDroplet(initial: Float, pace: Float = 14f): Droplet {
 }
 
 /**
- * Zeichnet den Tropfen. [backdrop] ist, was durch ihn zu sehen ist, [rest] seine Farbe in Ruhe.
- * Mit [solidBody] ist er auch in Ruhe ein Glaskörper mit Dicke, sonst eine ruhige Fläche.
+ * Der Tropfen selbst. [backdrop] ist, was durch ihn zu sehen ist, [rest] seine Farbe in Ruhe.
+ *
+ * In Ruhe liegt nur eine Fläche mit Schatten da. Erst angefasst oder unterwegs übernimmt die Linse, denn nur dann sieht man
+ * sie. Beide sind immer aufgebaut und wechseln beim Zeichnen, deshalb beginnt die Bewegung ohne Verzögerung.
  */
 @Composable
-internal fun Modifier.droplet(
+internal fun DropletBody(
     droplet: Droplet,
     backdrop: Backdrop,
     shape: CornerBasedShape,
     rest: Color,
     growX: Float,
     growY: Float,
-    shadow: Boolean = true,
-    solidBody: Boolean = false,
-): Modifier {
+    modifier: Modifier = Modifier,
+    /** [rest] liegt schon in [backdrop], etwa weil darüber noch Schrift kommt, die nicht verblassen soll. */
+    colored: Boolean = false,
+) {
     val dark = LocalGlassColors.current.isDark
     val refractive = LocalGlass.current.mode == GlassMode.REFRACTIVE
-    return drawBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
-        effects = {
-            if (!refractive) return@drawBackdrop
-            val lift = droplet.lift
-            optics(
-                bevel = (size.minDimension * 0.38f).toDp(),
-                depth = -lerp(if (solidBody) 6.4f else 0f, 8f, lift).dp,
-                tone = LENS,
-                zoom = 1f + 0.08f * lift,
-                spread = 0.22f,
-            )
-        },
-        highlight = null,
-        shadow = {
-            if (!shadow) null else {
-                val lift = droplet.lift
-                Shadow(
-                    radius = 6.dp + 8.dp * lift,
-                    offset = DpOffset(0.dp, 2.dp + 3.dp * lift),
-                    color = Color.Black.copy(alpha = if (dark) 0.42f else 0.20f + 0.10f * lift),
-                )
-            }
-        },
-        layerBlock = { with(droplet) { deform(growX, growY) } },
-        onDrawSurface = {
-            // Auf dunklem, ruhigem Grund gibt es kaum etwas zu brechen. Ein Hauch Farbe hält die Linse dort sichtbar.
-            drawRect(rest, alpha = 1f - (if (dark) 0.88f else 1f) * droplet.lift.coerceIn(0f, 1f))
-        },
+    Box(modifier) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawWithContent { if (!droplet.awake) drawContent() }
+                .restShadow(shape, dark)
+                .background(rest, shape),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawWithContent { if (droplet.awake) drawContent() }
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { shape },
+                    effects = {
+                        val lift = droplet.lift
+                        if (!refractive || lift <= 0f) return@drawBackdrop
+                        optics(
+                            bevel = (size.minDimension * 0.38f).toDp(),
+                            depth = -8.dp * lift,
+                            tone = LENS,
+                            zoom = 1f + 0.08f * lift,
+                            spread = 0.22f,
+                        )
+                    },
+                    highlight = null,
+                    shadow = {
+                        val lift = droplet.lift
+                        Shadow(
+                            radius = 6.dp + 8.dp * lift,
+                            offset = DpOffset(0.dp, 2.dp + 3.dp * lift),
+                            color = Color.Black.copy(alpha = if (dark) 0.42f else 0.20f + 0.10f * lift),
+                        )
+                    },
+                    layerBlock = { with(droplet) { deform(growX, growY) } },
+                    onDrawSurface = {
+                        // Auf dunklem, ruhigem Grund gibt es kaum etwas zu brechen. Ein Hauch Farbe hält die Linse dort sichtbar.
+                        if (!colored) drawRect(rest, alpha = 1f - (if (dark) 0.88f else 1f) * droplet.lift.coerceIn(0f, 1f))
+                    },
+                ),
+        )
+    }
+}
+
+/** Schatten nur neben der Form. Unter der durchsichtigen Fläche würde er sie grau färben. */
+private fun Modifier.restShadow(shape: CornerBasedShape, dark: Boolean) = drawWithCache {
+    val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val shadow = obtainShadowContext().createDropShadowPainter(
+        shape,
+        RestShadow(radius = 9.dp, color = Color.Black, offset = DpOffset(0.dp, 2.dp), alpha = if (dark) 0.42f else 0.20f),
     )
+    onDrawBehind { clipPath(outline, ClipOp.Difference) { with(shadow) { draw(size) } } }
 }
 
 /** Der Rand des Tropfens zeigt seine Umgebung schon durch die Brechung, eine Spiegelung käme doppelt. */
@@ -172,8 +205,9 @@ private val LENS = GlassTone(mirror = 0f)
  * liegen. [center] ist die Mitte des Tropfens, [width] und [height] seine Größe in Ruhe.
  */
 internal fun Modifier.beneath(droplet: Droplet, width: Dp, height: Dp, growX: Float, growY: Float, center: Density.() -> Offset) =
-    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+    graphicsLayer { compositingStrategy = if (droplet.awake) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
         drawContent()
+        if (!droplet.awake) return@drawWithContent
         val hole = Size(width.toPx() * droplet.widen(growX), height.toPx() * droplet.heighten(growY))
         drawRoundRect(
             Color.Black,
@@ -187,8 +221,8 @@ internal fun Modifier.beneath(droplet: Droplet, width: Dp, height: Dp, growX: Fl
 /**
  * Auswahl mit wanderndem Tropfen, Grundlage für Tab-Leiste und Umschalter. Tippen wählt, Ziehen nimmt den Tropfen mit.
  *
- * Die Einträge gibt es zweimal: sichtbar in Ruhefarbe und verborgen in der Farbe der Auswahl.
- * Nur der Tropfen zeigt die zweite Fassung, deshalb färbt sich der Inhalt genau dort um, wo er gerade ist.
+ * Die Einträge gibt es zweimal, in Ruhefarbe und in der Farbe der Auswahl. In Ruhe ist von beiden je nach Auswahl eine
+ * sichtbar. In Bewegung zeigt nur der Tropfen die zweite, deshalb färbt sich der Inhalt genau dort um, wo er gerade ist.
  */
 @Composable
 internal fun LiquidTrack(
@@ -204,8 +238,6 @@ internal fun LiquidTrack(
     base: Backdrop,
     growX: Float,
     growY: Float,
-    /** Der Tropfen ist auch in Ruhe ein Glaskörper, nicht nur eine Markierung. */
-    solidBody: Boolean = false,
     track: @Composable BoxScope.() -> Unit,
     item: @Composable (index: Int, active: Boolean) -> Unit,
 ) {
@@ -216,7 +248,16 @@ internal fun LiquidTrack(
     LaunchedEffect(selected, droplet) { droplet.settle(selected.toFloat()) }
     val chosen = rememberLayerBackdrop()
     // Angehoben verliert der Tropfen seine Farbe und wird zur klaren Linse.
-    val fill = rememberCanvasBackdrop { drawRect(dropletColor, alpha = 1f - 0.72f * droplet.lift.coerceIn(0f, 1f)) }
+    // Die Farbe reicht nach allen Seiten hinaus, denn der Rand der Linse sieht auch, was neben dem Tropfen liegt.
+    val fill = rememberCanvasBackdrop {
+        val beyond = 40.dp.toPx()
+        drawRect(
+            dropletColor,
+            topLeft = Offset(-beyond, -beyond),
+            size = Size(size.width + 2 * beyond, size.height + 2 * beyond),
+            alpha = 1f - 0.90f * droplet.lift.coerceIn(0f, 1f),
+        )
+    }
     // Die Seite gehört dazu: Ihre Farben spiegeln sich im Rand des Tropfens, auch wenn er über die Spur hinausragt.
     val page = LocalGlass.current.backdrop ?: emptyBackdrop()
     val scene = rememberCombinedBackdrop(page, base, fill, chosen)
@@ -254,15 +295,13 @@ internal fun LiquidTrack(
     ) {
         track()
         val cell = (maxWidth - inset * 2) / count
-        Box(Modifier.fillMaxSize().alpha(0f).layerBackdrop(chosen).padding(inset).clearAndSetSemantics {}) {
-            Row(Modifier.fillMaxSize()) {
-                repeat(count) { index ->
-                    // Entfernte Einträge blenden aus, sonst spiegelte sich ihre zweite Fassung im Rand.
-                    val near = Modifier.graphicsLayer { alpha = ((1f + 0.25f * droplet.lift - abs(index - droplet.position)) * 4f).coerceIn(0f, 1f) }
-                    Box(Modifier.weight(1f).fillMaxHeight().then(near), Alignment.Center) { item(index, true) }
-                }
-            }
-        }
+        val place = Modifier
+            .padding(inset)
+            .offset { IntOffset((cell.toPx() * droplet.position).roundToInt(), 0) }
+            .width(cell)
+            .fillMaxHeight()
+        // Wie viel von einem Eintrag in der Farbe der Auswahl erscheint. Entfernte blenden aus, sonst sähe man sie im Rand der Linse.
+        fun near(index: Int) = ((1f + 0.25f * droplet.lift - abs(index - droplet.position)) * 4f).coerceIn(0f, 1f)
         Row(Modifier.fillMaxSize().padding(inset).selectableGroup(), Arrangement.Start) {
             repeat(count) { index ->
                 Box(
@@ -271,16 +310,16 @@ internal fun LiquidTrack(
                         onSelect(index)
                     },
                     Alignment.Center,
-                ) { item(index, false) }
+                ) { Box(Modifier.drawWithContent { if (droplet.awake || index != droplet.position.roundToInt()) drawContent() }) { item(index, false) } }
             }
         }
-        Box(
-            Modifier
-                .padding(inset)
-                .offset { IntOffset((cell.toPx() * droplet.position).roundToInt(), 0) }
-                .width(cell)
-                .fillMaxHeight()
-                .droplet(droplet, scene, dropletShape, Color.Transparent, growX, growY, solidBody = solidBody),
-        )
+        DropletBody(droplet, scene, dropletShape, dropletColor, growX, growY, place, colored = true)
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (droplet.awake) 0f else 1f }.layerBackdrop(chosen).padding(inset).clearAndSetSemantics {}) {
+            Row(Modifier.fillMaxSize()) {
+                repeat(count) { index ->
+                    Box(Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = near(index) }, Alignment.Center) { item(index, true) }
+                }
+            }
+        }
     }
 }

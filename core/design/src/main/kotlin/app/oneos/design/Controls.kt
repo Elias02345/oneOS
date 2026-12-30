@@ -254,11 +254,9 @@ fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, label: String, modifie
                 .layerBackdrop(surface).clip(CapsuleShape)
                 .drawBehind { drawRect(androidx.compose.ui.graphics.lerp(off, colors.accent, droplet.position.coerceIn(0f, 1f))) },
         )
-        Box(
-            Modifier
-                .offset { IntOffset((2.dp + SWITCH_TRAVEL * droplet.position).roundToPx(), 0) }
-                .size(38.dp, 24.dp)
-                .droplet(droplet, surface, CapsuleShape, Color.White, SWITCH_GROW_X, SWITCH_GROW_Y),
+        DropletBody(
+            droplet, surface, CapsuleShape, Color.White, SWITCH_GROW_X, SWITCH_GROW_Y,
+            Modifier.offset { IntOffset((2.dp + SWITCH_TRAVEL * droplet.position).roundToPx(), 0) }.size(38.dp, 24.dp),
         )
     }
 }
@@ -380,11 +378,9 @@ fun Slider(
                     }
                 },
             )
-            Box(
-                Modifier
-                    .offset { IntOffset((travel.toPx() * droplet.position).roundToInt(), 0) }
-                    .size(THUMB_WIDTH, 26.dp)
-                    .droplet(droplet, surface, CapsuleShape, if (colors.isDark) Color(0xFFF2F8F5) else Color.White, THUMB_GROW_X, THUMB_GROW_Y),
+            DropletBody(
+                droplet, surface, CapsuleShape, if (colors.isDark) Color(0xFFF2F8F5) else Color.White, THUMB_GROW_X, THUMB_GROW_Y,
+                Modifier.offset { IntOffset((travel.toPx() * droplet.position).roundToInt(), 0) }.size(THUMB_WIDTH, 26.dp),
             )
         }
     }

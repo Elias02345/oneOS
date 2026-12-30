@@ -104,11 +104,11 @@ const strongest = Math.max(...Array.from({ length: 100 }, (_, step) => bend(step
  * Liefert dazu die größte Verschiebung in Pixeln, auf die sich die Farbwerte beziehen.
  */
 function lensMap(width, height, radius, { depth, amount, zoom = 1, pad = 0 }) {
-  // Feiner als ein CSS-Pixel, sonst wird der steile Rand auf scharfen Bildschirmen stufig.
-  const fine = width * height > 60000 ? 1 : Math.min(Math.ceil(devicePixelRatio * 1.5), 4);
   const canvas = document.createElement("canvas");
-  canvas.width = width * fine;
-  canvas.height = height * fine;
+  // Ein Punkt je CSS-Pixel genügt, dazwischen glättet der Browser. Feinere Karten kosten ein Vielfaches,
+  // weil er sie bei jedem Bild neu auspackt.
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext("2d");
   const image = context.createImageData(canvas.width, canvas.height);
   const halfX = width / 2 - pad;
@@ -118,8 +118,8 @@ function lensMap(width, height, radius, { depth, amount, zoom = 1, pad = 0 }) {
   const reach = Math.abs(amount) + pull * Math.max(width, height) / 2;
   for (let y = 0; y < canvas.height; y++) {
     for (let x = 0; x < canvas.width; x++) {
-      const px = (x + 0.5) / fine - width / 2;
-      const py = (y + 0.5) / fine - height / 2;
+      const px = x + 0.5 - width / 2;
+      const py = y + 0.5 - height / 2;
       const qx = Math.abs(px) - halfX + r;
       const qy = Math.abs(py) - halfY + r;
       const corner = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
@@ -152,15 +152,16 @@ function make(name, attributes, parent) {
 
 /**
  * Legt einen Filter an und passt ihn an die Größe des Elements an.
- * Liefert eine Funktion, die seine Stärke zwischen 0 und 1 einstellt.
+ * Liefert eine Funktion, die seine Stärke zwischen 0 und 1 einstellt. Bei 0 ist er ganz aus und kostet nichts.
  */
 function lens(element, optics) {
   if (!refracts || solid.matches) return () => {};
-  const { blur, dispersion, saturate = 1.5 } = optics;
+  const { blur, dispersion, saturate = 1.5, crisp } = optics;
   defs ??= make("svg", { width: 0, height: 0, style: "position:absolute", "aria-hidden": "true" }, document.body);
   const id = `lg-lens-${++serial}`;
   let known = "";
   let strength = 1;
+  const look = `url(#${id})${saturate === 1 ? "" : ` saturate(${saturate})`}`;
   let reach = 0;
   let bends = [];
   const apply = () => {
@@ -192,30 +193,34 @@ function lens(element, optics) {
         return bent;
       });
       make("feBlend", { in: "r", in2: "g", mode: "screen", result: "rg" }, filter);
-      make("feBlend", { in: "rg", in2: "b", mode: "screen" }, filter);
+      make("feBlend", { in: "rg", in2: "b", mode: "screen", result: "all" }, filter);
+      // Beim Verformen überspringt der Browser Bildpunkte. Ein knapper Bildpunkt Unschärfe nimmt scharfen Kanten die Treppen.
+      if (crisp) make("feGaussianBlur", { in: "all", stdDeviation: 0.8 / devicePixelRatio }, filter);
     } else bends = [shift(1, "bent")];
     apply();
-    element.style.backdropFilter = `url(#${id})${saturate === 1 ? "" : ` saturate(${saturate})`}`;
+    element.style.backdropFilter = strength ? look : "none";
   };
   new ResizeObserver(build).observe(element);
   build();
   return (next) => {
-    if (Math.abs(next - strength) < 0.01) return;
-    strength = next;
-    apply();
+    const wanted = next < 0.02 ? 0 : next;
+    if (wanted === strength || (wanted && Math.abs(wanted - strength) < 0.02)) return;
+    if (!wanted !== !strength) element.style.backdropFilter = wanted ? look : "none";
+    strength = wanted;
+    if (strength) apply();
   };
 }
 
 /* ---------- Glasfläche ---------- */
 
 const weights = {
-  control: { blur: 1.5, depth: 16, amount: 20, swell: 7, dispersion: 0.14 },
-  bar: { blur: 2.5, depth: 24, amount: 28, swell: 5, dispersion: 0.14 },
-  sheet: { blur: 20, depth: 26, amount: 25, swell: 0, dispersion: 0 },
-  // Ohne Unschärfe: Durch den Tropfen sieht man scharf, nur verformt. Sein Rand zieht herein, was neben ihm liegt.
+  control: { pad: 4, blur: 1.5, depth: 16, amount: 20, swell: 7, dispersion: 0.14 },
+  bar: { pad: 4, blur: 2.5, depth: 24, amount: 28, swell: 5, dispersion: 0.14 },
+  sheet: { pad: 4, blur: 20, depth: 26, amount: 25, swell: 0, dispersion: 0 },
+  // Fast ohne Unschärfe: Durch den Tropfen sieht man scharf, nur verformt. Sein Rand zieht herein, was neben ihm liegt.
   // So wird Schrift gestaucht statt gespiegelt, und die Kante der Leiste läuft sichtbar gebogen durch ihn hindurch.
-  droplet: { blur: 0, depth: 20, amount: -9, zoom: 1.08, pad: 12, dispersion: 0.22, saturate: 1 },
-  knob: { blur: 0, depth: 12, amount: -8, pad: 10, dispersion: 0.2, saturate: 1 },
+  droplet: { crisp: true, blur: 0, depth: 20, amount: -9, zoom: 1.08, pad: 12, dispersion: 0.22, saturate: 1 },
+  knob: { crisp: true, blur: 0, depth: 12, amount: -8, pad: 10, dispersion: 0.2, saturate: 1 },
 };
 
 /** Macht aus einem Element eine Glasfläche, die auf Berührung reagiert. */
@@ -277,9 +282,9 @@ export function glass(element, weight = "control") {
 
 /**
  * Tropfen mit Lage in Einheiten der Spur, dazu Anheben und Dehnung. Er besteht nur aus Glas:
- * Alles, was man in ihm sieht, liegt unter ihm und wird deshalb mitgebrochen.
+ * Alles, was man in ihm sieht, liegt unter ihm und wird deshalb mitgebrochen. Die Linse läuft nur, solange er sich abhebt.
  */
-function droplet(parent, optics, { start, pace, growX, growY, rest, place }) {
+function droplet(parent, optics, { start, pace, growX, growY, place }) {
   const node = document.createElement("span");
   node.className = "lg-droplet";
   node.ariaHidden = "true";
@@ -297,7 +302,7 @@ function droplet(parent, optics, { start, pace, growX, growY, rest, place }) {
     const shown = Math.min(Math.max(lift, 0), 1);
     parent.style.setProperty("--lg-lift", shown.toFixed(3));
     node.style.transform = `translateX(${offset}px) scale(${scaleX}, ${scaleY})`;
-    strength(rest + (1 - rest) * shown);
+    strength(shown);
   };
   const at = new Spring(start, paint);
   const hold = new Spring(0, paint);
@@ -378,7 +383,6 @@ export function track(element) {
     pace: 14,
     growX: 0.34,
     growY: 0.44,
-    rest: 0.8,
     place: (at, scaleX, scaleY) => {
       const width = cell * scaleX;
       const tall = height * scaleY;
@@ -456,7 +460,6 @@ export function toggle(element) {
     pace: 9,
     growX: 0.5,
     growY: 0.58,
-    rest: 0,
     place: (at) => {
       element.style.setProperty("--lg-at", Math.min(Math.max(at, 0), 1).toFixed(3));
       return at * travel;

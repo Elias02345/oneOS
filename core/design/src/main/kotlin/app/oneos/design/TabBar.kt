@@ -37,7 +37,6 @@ fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit, modifier: Mo
         base = if (LocalGlass.current.mode == GlassMode.SOLID) solid else surface,
         growX = 0.34f,
         growY = 0.44f,
-        solidBody = true,
         track = { Box(Modifier.matchParentSize().glass(CapsuleShape, GlassWeight.BAR, liquid, export = surface)) },
     ) { index, active ->
         val color = if (active) colors.accent else colors.ink
