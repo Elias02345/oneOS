@@ -25,7 +25,8 @@ static int is_allow(const struct sock_filter *rule) {
 }
 
 static int is_jump(const struct sock_filter *rule) {
-    return rule->code == (BPF_JMP | BPF_JGE | BPF_K) && rule->k < 1000;
+    int is_known = rule->code == (BPF_JMP | BPF_JGE | BPF_K) || rule->code == (BPF_JMP | BPF_JEQ | BPF_K) || rule->code == (BPF_JMP | BPF_JA);
+    return is_known && rule->k < 1000;
 }
 
 // Der erste Filter in der Bibliothek ist der für Apps, danach folgen App-Zygote und System.
