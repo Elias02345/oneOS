@@ -98,3 +98,8 @@ fun formatCost(micros: Long, locale: Locale = Locale.getDefault()): String {
     format.maximumFractionDigits = if (micros in 1..99_999) 3 else 2
     return format.format(micros / 1_000_000.0)
 }
+
+/** Dauer in Sekunden, ab einer Minute in ganzen Minuten. */
+@Composable
+fun formatDuration(seconds: Int): String =
+    if (seconds < 60) stringResource(R.string.duration_seconds, seconds) else stringResource(R.string.duration_minutes, (seconds + 30) / 60)

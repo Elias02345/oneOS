@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
@@ -98,8 +99,9 @@ fun OneOsTheme(
     CompositionLocalProvider(
         LocalColors provides colors,
         LocalType provides Typography(),
-        LocalGlass provides GlassEnvironment(backdrop = null, mode = rememberGlassMode(glass), tint = glass.tint),
+        LocalGlass provides GlassEnvironment(backdrop = null, mode = rememberGlassMode(glass), tint = glass.tint, overWallpaper = glass.overWallpaper),
         LocalReducedMotion provides calm,
+        LocalOrigins provides remember { Origins() },
         LocalAmbience provides ambience,
         LocalIndication provides PressIndication,
         LocalTextSelectionColors provides selection,

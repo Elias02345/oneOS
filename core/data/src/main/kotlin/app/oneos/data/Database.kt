@@ -1,5 +1,6 @@
 package app.oneos.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -113,6 +114,9 @@ data class JobEntity(
     val problem: String? = null,
     val versionId: Long? = null,
     val costMicros: Long? = null,
+    /** Beginn und Ende des letzten Versuchs. Daraus entstehen laufende Zeit und Restzeit. */
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
 )
 
 @Dao
@@ -241,6 +245,9 @@ interface BatchDao {
     @Query("UPDATE jobs SET state = :state, problem = :problem, versionId = :versionId, costMicros = :costMicros WHERE batchId = :batchId AND iconId = :iconId")
     suspend fun setJob(batchId: Long, iconId: String, state: JobState, problem: String?, versionId: Long?, costMicros: Long?)
 
+    @Query("UPDATE jobs SET startedAt = :startedAt, finishedAt = :finishedAt WHERE batchId = :batchId AND iconId = :iconId")
+    suspend fun setTimes(batchId: Long, iconId: String, startedAt: Long?, finishedAt: Long?)
+
     @Query("UPDATE jobs SET state = 'PENDING' WHERE batchId = :batchId AND state = 'RUNNING'")
     suspend fun releaseRunning(batchId: Long)
 
@@ -252,11 +259,12 @@ interface BatchDao {
 
     /** Vergibt einen Auftrag nur, solange der Batch läuft. */
     @Transaction
-    suspend fun take(batchId: Long): JobEntity? {
+    suspend fun take(batchId: Long, now: Long): JobEntity? {
         if (find(batchId)?.state != BatchState.RUNNING) return null
         val job = nextPending(batchId) ?: return null
         setJob(batchId, job.iconId, JobState.RUNNING, null, job.versionId, job.costMicros)
-        return job
+        setTimes(batchId, job.iconId, now, null)
+        return job.copy(startedAt = now)
     }
 
     @Transaction
@@ -272,7 +280,8 @@ interface BatchDao {
         IconEntity::class, VersionEntity::class, ReferenceEntity::class, StyleEntity::class, BatchEntity::class,
         JobEntity::class,
     ],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class OneOsDatabase : RoomDatabase() {
     abstract fun icons(): IconDao

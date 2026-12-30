@@ -56,6 +56,8 @@ data class GlassSettings(
     /** 0 = klar, 1 = stark getönt. */
     val tint: Float = 0.45f,
     val reduceTransparency: Boolean = false,
+    /** Das echte Hintergrundbild scheint durch das Fenster. Glas lässt es dann durch, obwohl es seine Farben nicht kennt. */
+    val overWallpaper: Boolean = false,
 )
 
 enum class GlassMode {
@@ -70,7 +72,7 @@ enum class GlassMode {
 }
 
 @Immutable
-internal class GlassEnvironment(val backdrop: Backdrop?, val mode: GlassMode, val tint: Float)
+internal class GlassEnvironment(val backdrop: Backdrop?, val mode: GlassMode, val tint: Float, val overWallpaper: Boolean = false)
 
 internal val LocalGlass = compositionLocalOf { GlassEnvironment(null, GlassMode.SOLID, 1f) }
 
@@ -86,8 +88,8 @@ fun GlassStage(
 ) {
     val current = LocalGlass.current
     val backdrop = rememberLayerBackdrop()
-    val environment = remember(backdrop, current.mode, current.tint) {
-        GlassEnvironment(backdrop.takeIf { current.mode != GlassMode.SOLID }, current.mode, current.tint)
+    val environment = remember(backdrop, current) {
+        GlassEnvironment(backdrop.takeIf { current.mode != GlassMode.SOLID }, current.mode, current.tint, current.overWallpaper)
     }
     // Solange sich etwas bewegt, soll der Bildschirm mit voller Rate laufen. In Ruhe zeichnet die App nichts.
     Box(modifier.fillMaxSize().preferredFrameRate(FrameRateCategory.High)) {
@@ -103,7 +105,7 @@ fun GlassStage(
 @Composable
 fun OnGlass(content: @Composable () -> Unit) {
     val current = LocalGlass.current
-    CompositionLocalProvider(LocalGlass provides GlassEnvironment(null, current.mode, current.tint), content = content)
+    CompositionLocalProvider(LocalGlass provides GlassEnvironment(null, current.mode, current.tint, current.overWallpaper), content = content)
 }
 
 enum class GlassWeight(
@@ -121,7 +123,10 @@ enum class GlassWeight(
     /** Tab-Leiste und größere schwebende Flächen. */
     BAR(blur = 5.dp, bevel = 24.dp, depth = 34.dp, swell = 5f, density = 0.28f),
 
-    /** Sheets tragen Text und streuen deshalb am stärksten. */
+    /** Felder und Blätter, die aus einem Element wachsen: klares Glas, gerade dicht genug für Text. */
+    PANEL(blur = 16.dp, bevel = 26.dp, depth = 36.dp, swell = 0f, density = 0.50f),
+
+    /** Feste Tafeln mit Text und Aktionen. Sie streuen am stärksten. */
     SHEET(blur = 40.dp, bevel = 26.dp, depth = 30.dp, swell = 0f, density = 0.70f),
 }
 
@@ -143,6 +148,7 @@ fun Modifier.glass(
 ): Modifier = composed {
     val colors = Theme.colors
     val environment = LocalGlass.current
+    liquid?.origin?.shape = shape
     val tinted = tint != Color.Unspecified
     val deform: (GraphicsLayerScope.() -> Unit)? = if (liquid == null && layer == null) null else {
         {
@@ -164,7 +170,7 @@ fun Modifier.glass(
         saturation = if (colors.isDark) 1.4f else 1.15f,
         tint = if (tinted) tint.copy(alpha = tint.alpha * 0.82f) else Color.Transparent,
         mirror = if (tinted) 0f else if (weight == GlassWeight.SHEET) 0.12f else 1f,
-        opaque = true,
+        backing = if (environment.overWallpaper) Backing.ABSORB else Backing.OPAQUE,
     )
     val fill = when {
         !tinted -> lerp(colors.glassClear, colors.glassTinted, dense)

@@ -79,7 +79,7 @@ fun ListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.liquidPress(RoundedCornerShape(24.dp), growth = 0f).clickable(role = Role.Button, onClick = onClick) else Modifier)
             .heightIn(min = 60.dp)
             .padding(horizontal = 18.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -151,7 +151,7 @@ fun Notice(
         modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(accent.tintOn(colors.surface)).padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Glyph(icon, color = accent, size = 22.dp)
+        if (tone == NoticeTone.WORKING) WorkingDrop(color = accent, size = 22.dp) else Glyph(icon, color = accent, size = 22.dp)
         Column(Modifier.weight(1f)) {
             Text(title, style = Theme.type.label)
             Spacer(Modifier.height(2.dp))

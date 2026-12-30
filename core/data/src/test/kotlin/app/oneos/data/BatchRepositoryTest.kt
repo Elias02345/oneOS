@@ -148,8 +148,8 @@ class BatchRepositoryTest {
     @Test
     fun `nach einem Absturz gehen halbe Aufträge nicht verloren`() = runBlocking<Unit> {
         val id = batches.start(BatchKind.SET, ids, limitMicros = null)
-        checkNotNull(database.batches().take(id))
-        checkNotNull(database.batches().take(id))
+        checkNotNull(database.batches().take(id, 0))
+        checkNotNull(database.batches().take(id, 0))
 
         batches.run(id)
 
@@ -254,5 +254,21 @@ class BatchRepositoryTest {
 
     private companion object {
         const val GREEN = 0xFF1FA45A.toInt()
+    }
+
+    @Test
+    fun `Restzeit folgt aus den fertigen Icons`() {
+        val batch = BatchEntity(1, BatchKind.SET, BatchState.RUNNING, null, "TEST", "stil", null, 0)
+        val jobs = listOf(
+            JobEntity(1, "a", 0, JobState.DONE, startedAt = 0, finishedAt = 10_000),
+            JobEntity(1, "b", 1, JobState.DONE, startedAt = 0, finishedAt = 20_000),
+            JobEntity(1, "c", 2, JobState.RUNNING, startedAt = 20_000),
+            JobEntity(1, "d", 3, JobState.RUNNING, startedAt = 20_000),
+            JobEntity(1, "e", 4),
+            JobEntity(1, "f", 5),
+        )
+        assertThat(BatchProgress(batch, jobs).remainingMillis).isEqualTo(30_000)
+        assertThat(BatchProgress(batch, jobs.drop(2)).remainingMillis).isNull()
+        assertThat(BatchProgress(batch.copy(state = BatchState.PAUSED), jobs).remainingMillis).isNull()
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -15,8 +16,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -28,7 +31,13 @@ import kotlin.math.tanh
  * und schwingt danach zurück. Alle Werte werden nur beim Zeichnen gelesen, es wird nichts neu aufgebaut.
  */
 @Stable
-class Liquid internal constructor(private val scope: CoroutineScope, private val calm: Boolean, appear: Boolean) {
+class Liquid internal constructor(
+    private val scope: CoroutineScope,
+    private val calm: Boolean,
+    appear: Boolean,
+    private val origins: Origins,
+) {
+    internal val origin = Origin()
     private val press = Animatable(0f)
     private val pull = Animatable(Offset.Zero, Offset.VectorConverter)
     private val birth = Animatable(if (appear && !calm) 0f else 1f)
@@ -42,6 +51,7 @@ class Liquid internal constructor(private val scope: CoroutineScope, private val
     internal suspend fun appear() = birth.animateTo(1f, Motion.liquid())
 
     internal fun down() {
+        origins.touched(origin)
         scope.launch { press.animateTo(1f, Motion.swell()) }
     }
 
@@ -57,7 +67,7 @@ class Liquid internal constructor(private val scope: CoroutineScope, private val
     /** Größe, Lage und Dehnung. Die Fläche behält ungefähr ihr Volumen: Was sie in die Länge gewinnt, verliert sie quer. */
     internal fun GraphicsLayerScope.deform(growth: Float) {
         val birth = birth.value
-        alpha = birth.coerceIn(0f, 1f)
+        alpha = birth.coerceIn(0f, 1f) * (1f - origin.lent)
         val entering = 0.72f + 0.28f * birth
         if (calm) return
         val narrow = size.minDimension.coerceAtLeast(1f)
@@ -85,25 +95,42 @@ class Liquid internal constructor(private val scope: CoroutineScope, private val
 fun rememberLiquid(appear: Boolean = false): Liquid {
     val scope = rememberCoroutineScope()
     val calm = reducedMotion
-    val liquid = remember(scope, calm) { Liquid(scope, calm, appear) }
+    val origins = LocalOrigins.current
+    val liquid = remember(scope, calm, origins) { Liquid(scope, calm, appear, origins) }
     if (appear) LaunchedEffect(liquid) { liquid.appear() }
     return liquid
 }
 
-/** Verfolgt den Finger, ohne Klicks oder Gesten der Kinder zu verbrauchen. */
-fun Modifier.liquidTouch(liquid: Liquid, enabled: Boolean = true): Modifier = if (!enabled) this else pointerInput(liquid) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        liquid.down()
-        try {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Final)
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
-                liquid.move(change.position, down.position)
+/**
+ * Verfolgt den Finger, ohne Klicks oder Gesten der Kinder zu verbrauchen, und macht das Element zum Ursprung für alles,
+ * was sein Antippen öffnet. Mit [marks] = false legt [originOf] die Fläche dafür fest.
+ */
+fun Modifier.liquidTouch(liquid: Liquid, enabled: Boolean = true, marks: Boolean = true): Modifier = if (!enabled) this else {
+    (if (marks) onPlaced(liquid.origin::placed) else this).pointerInput(liquid) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            liquid.down()
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    liquid.move(change.position, down.position)
+                }
+            } finally {
+                liquid.release()
             }
-        } finally {
-            liquid.release()
         }
     }
+}
+
+/** Verformt ein beliebiges Element so weich wie Glas. [growth] ist die Strecke in dp, um die es unter dem Finger wächst. */
+fun Modifier.yielding(liquid: Liquid, growth: Float = 4f): Modifier = graphicsLayer { with(liquid) { deform(growth) } }
+
+/** Kurzform für antippbare Zeilen und Karten: Sie geben nach und sind Ursprung dessen, was sie öffnen. */
+@Composable
+fun Modifier.liquidPress(shape: CornerBasedShape, growth: Float = 4f, enabled: Boolean = true): Modifier {
+    val liquid = rememberLiquid()
+    liquid.origin.shape = shape
+    return liquidTouch(liquid, enabled).yielding(liquid, growth)
 }

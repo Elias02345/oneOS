@@ -1,7 +1,7 @@
 package app.oneos.icons.styles
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.oneos.data.IconEntity
 import app.oneos.design.CapsuleShape
-import app.oneos.design.pageGround
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyph
@@ -45,6 +44,11 @@ import app.oneos.design.Scenery
 import app.oneos.design.SceneryBackground
 import app.oneos.design.Text
 import app.oneos.design.Theme
+import app.oneos.design.liquidTouch
+import app.oneos.design.originOf
+import app.oneos.design.pageGround
+import app.oneos.design.rememberLiquid
+import app.oneos.design.yielding
 import app.oneos.icons.Backdrop
 import app.oneos.icons.IconImage
 import app.oneos.icons.R
@@ -119,14 +123,16 @@ private fun StyleEntry(
 ) {
     val colors = Theme.colors
     val state = if (active) stringResource(R.string.style_active) else ""
+    val liquid = rememberLiquid()
     Column(
         modifier
             .fillMaxWidth()
+            .liquidTouch(liquid, marks = false)
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { stateDescription = state },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        StyleBand(style, icons, backdrop, Modifier.height(116.dp).clip(RoundedCornerShape(28.dp)))
+        StyleBand(style, icons, backdrop, Modifier.height(116.dp).originOf(liquid, RoundedCornerShape(28.dp)).yielding(liquid).clip(RoundedCornerShape(28.dp)))
         Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(style.displayName, style = Theme.type.headline, maxLines = 1)

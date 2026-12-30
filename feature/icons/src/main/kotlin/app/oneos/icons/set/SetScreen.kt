@@ -1,12 +1,16 @@
 package app.oneos.icons.set
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -34,7 +39,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,16 +55,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -66,40 +79,42 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.oneos.data.BatchState
 import app.oneos.data.IconEntity
 import app.oneos.data.JobState
 import app.oneos.design.CapsuleShape
-import app.oneos.design.GlassAction
-import app.oneos.design.GlassGroup
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyph
 import app.oneos.design.Glyphs
 import app.oneos.design.LiquidSwap
 import app.oneos.design.Motion
+import app.oneos.design.Pond
 import app.oneos.design.SceneryBackground
 import app.oneos.design.Segmented
 import app.oneos.design.Text
-import app.oneos.design.TextInput
 import app.oneos.design.Theme
+import app.oneos.design.floating
 import app.oneos.design.glass
 import app.oneos.design.liquidTouch
 import app.oneos.design.motionSpec
+import app.oneos.design.originOf
+import app.oneos.design.reducedMotion
 import app.oneos.design.rememberHaptics
 import app.oneos.design.rememberLiquid
+import app.oneos.design.rememberPond
+import app.oneos.design.yielding
 import app.oneos.icons.IconPlaceholder
+import app.oneos.icons.LivingIcon
 import app.oneos.icons.R
-import app.oneos.icons.WipeIcon
 import app.oneos.icons.WorkingMark
-import app.oneos.icons.arrival
 import app.oneos.icons.displayName
 import app.oneos.icons.ink
 import app.oneos.icons.needsTextShadow
 import app.oneos.icons.rememberOriginal
 import app.oneos.icons.rememberStyled
-import app.oneos.icons.sharedIcon
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -147,6 +162,11 @@ fun SetScreen(state: SetState, actions: SetActions, modifier: Modifier = Modifie
     val working = remember(state.batch) {
         state.batch?.takeIf { it.isOpen }?.jobs.orEmpty().filter { it.state == JobState.RUNNING }.map { it.iconId }.toSet()
     }
+    // Während ein Batch läuft, treten wartende Icons zurück. So sieht man die Arbeit durch das Set wandern.
+    val queued = remember(state.batch) {
+        state.batch?.takeIf { it.batch.state == BatchState.RUNNING }?.jobs.orEmpty().filter { it.state == JobState.PENDING }.map { it.iconId }.toSet()
+    }
+    val pond = rememberPond()
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -167,10 +187,10 @@ fun SetScreen(state: SetState, actions: SetActions, modifier: Modifier = Modifie
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 fullWidth("header") {
-                    Header(state, searching, query, { query = it }, filter, { filter = it })
+                    Header(state, searching, filter, { filter = it })
                 }
                 when {
-                    icons == null -> items(24, key = { "loading-$it" }) { IconPlaceholder(Modifier.aspectRatio(1f)) }
+                    icons == null -> items(24, key = { "loading-$it" }) { IconPlaceholder(Modifier.aspectRatio(1f), index = it / 4 + it % 4) }
                     icons.isEmpty() -> fullWidth("empty") { EmptyMessage(state, R.string.set_empty, R.string.set_empty_text) }
                     visible.isEmpty() -> fullWidth("nothing") {
                         EmptyMessage(state, R.string.set_no_match, R.string.set_no_match_text)
@@ -181,6 +201,8 @@ fun SetScreen(state: SetState, actions: SetActions, modifier: Modifier = Modifie
                             state = state,
                             splitX = { split.value * width },
                             working = icon.id in working,
+                            queued = icon.id in queued,
+                            pond = pond,
                             selecting = selection.isNotEmpty(),
                             isSelected = icon.id in selection,
                             onClick = {
@@ -196,6 +218,8 @@ fun SetScreen(state: SetState, actions: SetActions, modifier: Modifier = Modifie
         overlay = {
             TopActions(
                 searching = searching,
+                query = query,
+                onQuery = { query = it },
                 onSearch = {
                     searching = !searching
                     if (!searching) {
@@ -254,18 +278,18 @@ private fun sceneryText(state: SetState, style: TextStyle): TextStyle =
 private fun Header(
     state: SetState,
     searching: Boolean,
-    query: String,
-    onQuery: (String) -> Unit,
     filter: SetFilter,
     onFilter: (SetFilter) -> Unit,
 ) {
     val ink = state.backdrop.scenery.ink
+    // Das Suchfeld wächst über den Titel hinweg, er macht ihm Platz.
+    val titled by animateFloatAsState(if (searching) 0f else 1f, motionSpec(Motion.quick()), label = "title")
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
         Text(
             stringResource(R.string.set_title),
             style = sceneryText(state, Theme.type.display),
             color = ink,
-            modifier = Modifier.padding(end = 112.dp).semantics { heading() },
+            modifier = Modifier.padding(end = 112.dp).graphicsLayer { alpha = titled }.semantics { heading() },
         )
         val total = state.icons?.size ?: 0
         Text(
@@ -286,21 +310,7 @@ private fun Header(
             enter = expandVertically(motionSpec(Motion.settle())) + fadeIn(),
             exit = shrinkVertically(motionSpec(Motion.quick())) + fadeOut(),
         ) {
-            Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
-                TextInput(
-                    value = query,
-                    onChange = onQuery,
-                    label = stringResource(R.string.set_search),
-                    placeholder = stringResource(R.string.set_search),
-                    trailing = if (query.isEmpty()) null else {
-                        {
-                            Box(
-                                Modifier.size(48.dp).clip(CapsuleShape).combinedClickable { onQuery("") },
-                                Alignment.Center,
-                            ) { Glyph(Glyphs.Close, label = stringResource(R.string.set_search_clear), size = 18.dp) }
-                        }
-                    },
-                )
+            Box(Modifier.padding(top = 14.dp)) {
                 Segmented(
                     options = listOf(
                         SetFilter.ALL to stringResource(R.string.filter_all),
@@ -335,6 +345,8 @@ private fun SetIcon(
     state: SetState,
     splitX: () -> Float,
     working: Boolean,
+    queued: Boolean,
+    pond: Pond,
     selecting: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -351,7 +363,14 @@ private fun SetIcon(
     // Ein fertiges Icon zeigt beim Öffnen nie kurz das Original. Ein gerade gezeichnetes behält es, bis das neue da ist.
     val wasDrawn = remember(icon.id) { icon.activeVersion != null }
     val loading = wasDrawn && icon.activeVersion != null && restyled == null
-    val scale by animateFloatAsState(if (isSelected) 0.86f else 1f, motionSpec(Motion.settle()), label = "selected")
+    val scale by animateFloatAsState(if (isSelected) 0.86f else 1f, motionSpec(Motion.liquid()), label = "selected")
+    val visibility by animateFloatAsState(
+        if (!icon.included) 0.42f else if (queued) 0.62f else 1f,
+        motionSpec(Motion.gentle()),
+        label = "visibility",
+    )
+    val liquid = rememberLiquid()
+    var center by remember { mutableStateOf(Offset.Unspecified) }
     val description = when {
         working -> stringResource(R.string.icon_working)
         !icon.included -> stringResource(R.string.icon_excluded)
@@ -360,12 +379,14 @@ private fun SetIcon(
     }
     Column(
         modifier
+            .liquidTouch(liquid, marks = false)
             .combinedClickable(
                 interactionSource = null,
                 indication = null,
                 onLongClickLabel = stringResource(R.string.set_select),
                 onLongClick = {
                     haptics.confirm()
+                    pond.drop(center, 0.7f)
                     onLongClick()
                 },
                 onClick = onClick,
@@ -378,21 +399,30 @@ private fun SetIcon(
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-            WipeIcon(
+            LivingIcon(
                 original = original.takeUnless { loading },
                 restyled = restyled,
+                revision = icon.activeVersion,
+                working = working,
                 splitX = splitX,
+                seed = icon.id.hashCode() % 7,
+                // Das fertige Icon plumpst ins Raster, die Nachbarn weichen kurz aus.
+                onArrive = {
+                    haptics.land()
+                    pond.drop(center)
+                },
                 modifier = Modifier
                     .fillMaxSize()
+                    .originOf(liquid, IconShape)
+                    .floating(pond) { center = it }
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
-                        alpha = if (icon.included) 1f else 0.42f
+                        alpha = visibility
                     }
-                    .sharedIcon(icon.id)
-                    .arrival(icon.activeVersion, haptics::land),
+                    .yielding(liquid, growth = 5f),
             )
-            if (working) WorkingMark(Modifier.align(Alignment.TopEnd))
+            if (working && reducedMotion) WorkingMark(Modifier.align(Alignment.TopEnd))
             if (selecting) SelectionMark(isSelected, Modifier.align(Alignment.TopEnd))
         }
         Text(
@@ -416,19 +446,66 @@ private fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+/** Aktionen oben rechts. Die Lupe wächst zum Suchfeld heran und zieht sich danach wieder zusammen. */
 @Composable
-private fun BoxScope.TopActions(searching: Boolean, onSearch: () -> Unit, onScenery: () -> Unit) {
-    GlassGroup(
-        listOf(
-            GlassAction(
-                if (searching) Glyphs.Close else Glyphs.Search,
-                stringResource(if (searching) R.string.set_search_close else R.string.set_search),
-                onClick = onSearch,
-            ),
-            GlassAction(Glyphs.Image, stringResource(R.string.scenery_title), onClick = onScenery),
-        ),
-        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 14.dp),
-    )
+private fun BoxScope.TopActions(
+    searching: Boolean,
+    query: String,
+    onQuery: (String) -> Unit,
+    onSearch: () -> Unit,
+    onScenery: () -> Unit,
+) {
+    val liquid = rememberLiquid(appear = true)
+    val size = motionSpec(Motion.liquid<IntSize>())
+    val fade = motionSpec(Motion.quick<Float>())
+    AnimatedContent(
+        targetState = searching,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .statusBarsPadding()
+            .padding(top = 8.dp, start = 14.dp, end = 14.dp)
+            .liquidTouch(liquid)
+            .glass(CapsuleShape, liquid = liquid),
+        transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) using SizeTransform(clip = false) { _, _ -> size } },
+        contentAlignment = Alignment.CenterEnd,
+        label = "search",
+    ) { open ->
+        if (open) SearchField(query, onQuery, onClose = onSearch) else {
+            Row(Modifier.padding(horizontal = 4.dp)) {
+                TopAction(Glyphs.Search, stringResource(R.string.set_search), onSearch)
+                TopAction(Glyphs.Image, stringResource(R.string.scenery_title), onScenery)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopAction(icon: ImageVector, label: String, onClick: () -> Unit) = Box(
+    Modifier.size(46.dp, 48.dp).clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+    Alignment.Center,
+) { Glyph(icon, label = label, color = Theme.colors.ink) }
+
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+    val colors = Theme.colors
+    val focus = remember { FocusRequester() }
+    val label = stringResource(R.string.set_search)
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Glyph(Glyphs.Search, color = colors.inkSoft, size = 20.dp)
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text(label, color = colors.inkSoft)
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
+                textStyle = Theme.type.body.merge(color = colors.ink),
+                singleLine = true,
+                cursorBrush = SolidColor(colors.accent),
+            )
+        }
+        TopAction(Glyphs.Close, stringResource(R.string.set_search_close), onClose)
+    }
 }
 
 /** Senkrechte Linie mit Glasgriff. Nach rechts gezogen deckt sie die Originalicons auf. */
@@ -527,5 +604,8 @@ private fun SelectionBar(
         )
     }
 }
+
+/** Umriss der Icons, aus denen Seiten herauswachsen. */
+internal val IconShape = RoundedCornerShape(30)
 
 internal const val GRID_ICON_PIXELS = 224

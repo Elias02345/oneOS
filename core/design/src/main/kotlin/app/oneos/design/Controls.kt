@@ -100,9 +100,11 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    /** Die Aktion läuft. Der Knopf bleibt kräftig und zeigt, dass gearbeitet wird, statt nur blass zu werden. */
+    busy: Boolean = false,
 ) {
     val colors = Theme.colors
-    LiquidButton(text, onClick, modifier, icon, enabled, 54.dp, colors.accent, colors.onAccent)
+    LiquidButton(text, onClick, modifier, icon, enabled, 54.dp, colors.accent, colors.onAccent, busy = busy)
 }
 
 /** Nebenaktion auf ruhigem Grund. */
@@ -158,8 +160,9 @@ fun GlassIconButton(
 fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     Box(
         modifier = modifier
+            .liquidPress(CapsuleShape)
             .clip(CapsuleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .defaultMinSize(minHeight = 48.dp)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
@@ -179,26 +182,27 @@ private fun LiquidButton(
     tint: Color,
     contentColor: Color,
     elevated: Boolean = true,
+    busy: Boolean = false,
 ) {
     val liquid = rememberLiquid()
     CompositionLocalProvider(LocalContentColor provides contentColor) {
         Row(
             modifier = modifier
-                .alpha(if (enabled) 1f else 0.42f)
+                .alpha(if (enabled || busy) 1f else 0.42f)
                 .liquidTouch(liquid, enabled)
                 .glass(CapsuleShape, liquid = liquid, tint = tint, elevated = elevated && enabled)
-                .clickable(interactionSource = null, indication = null, enabled, role = Role.Button, onClick = onClick)
+                .clickable(interactionSource = null, indication = null, enabled && !busy, role = Role.Button, onClick = onClick)
                 .defaultMinSize(minHeight = height)
                 .padding(horizontal = 22.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
-        ) { ButtonContent(text, icon) }
+        ) { ButtonContent(text, icon, busy) }
     }
 }
 
 @Composable
-private fun RowScope.ButtonContent(text: String, icon: ImageVector?) {
-    if (icon != null) Glyph(icon, size = 20.dp)
+private fun RowScope.ButtonContent(text: String, icon: ImageVector?, busy: Boolean) {
+    if (busy) WorkingDrop(color = LocalContentColor.current) else if (icon != null) Glyph(icon, size = 20.dp)
     Text(text, style = Theme.type.label, maxLines = 2, align = TextAlign.Center)
 }
 

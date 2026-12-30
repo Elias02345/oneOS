@@ -34,6 +34,19 @@ data class BatchProgress(
     val spentMicros: Long get() = jobs.sumOf { it.costMicros ?: 0 }
     val problem: GenerationProblem?
         get() = if (waitsForNetwork) GenerationProblem.OFFLINE else enumOrNull<GenerationProblem>(batch.problem)
+    val running: List<JobEntity> get() = if (batch.state == BatchState.RUNNING && !waitsForNetwork) jobs.filter { it.state == JobState.RUNNING } else emptyList()
+
+    /** Geschätzte Restzeit aus den bisherigen Icons. `null`, solange noch keins fertig ist. */
+    val remainingMillis: Long?
+        get() {
+            val times = jobs.filter { it.state == JobState.DONE }.mapNotNull { job ->
+                val start = job.startedAt ?: return@mapNotNull null
+                job.finishedAt?.minus(start)?.takeIf { it > 0 }
+            }
+            if (times.isEmpty() || running.isEmpty()) return null
+            val left = jobs.count { it.state == JobState.PENDING || it.state == JobState.RUNNING }
+            return (times.average() * left / running.size).toLong()
+        }
     val isOpen: Boolean get() = batch.state == BatchState.RUNNING || batch.state == BatchState.PAUSED || batch.state == BatchState.STOPPED
 }
 
@@ -203,7 +216,7 @@ class BatchRepository(
         private val provider: ImageProvider,
         private val style: IconStyle,
     ) : JobQueue<JobEntity> {
-        override suspend fun take(): JobEntity? = batches.take(batch.id)
+        override suspend fun take(): JobEntity? = batches.take(batch.id, now())
 
         override suspend fun request(job: JobEntity): GenerationRequest {
             val icon = checkNotNull(icons.find(job.iconId)) { "Icon fehlt" }
@@ -232,13 +245,18 @@ class BatchRepository(
             // Proben gelten erst nach der Freigabe.
             if (batch.kind != BatchKind.SAMPLE) icons.activate(icon.id, versionId)
             batches.setJob(batch.id, job.iconId, JobState.DONE, null, versionId, total(job, costMicros))
+            batches.setTimes(batch.id, job.iconId, job.startedAt, now())
         }
 
-        override suspend fun fail(job: JobEntity, problem: GenerationProblem, costMicros: Long?) =
+        override suspend fun fail(job: JobEntity, problem: GenerationProblem, costMicros: Long?) {
             batches.setJob(batch.id, job.iconId, JobState.FAILED, problem.name, job.versionId, total(job, costMicros))
+            batches.setTimes(batch.id, job.iconId, job.startedAt, now())
+        }
 
-        override suspend fun release(job: JobEntity) =
+        override suspend fun release(job: JobEntity) {
             batches.setJob(batch.id, job.iconId, JobState.PENDING, null, job.versionId, job.costMicros)
+            batches.setTimes(batch.id, job.iconId, null, null)
+        }
 
         override suspend fun spentMicros(): Long = batches.spent(batch.id)
 

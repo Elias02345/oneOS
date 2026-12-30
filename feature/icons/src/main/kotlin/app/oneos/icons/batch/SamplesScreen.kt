@@ -2,6 +2,7 @@ package app.oneos.icons.batch
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -33,6 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -49,23 +51,28 @@ import app.oneos.design.GlassStage
 import app.oneos.design.GlassWeight
 import app.oneos.design.Glyph
 import app.oneos.design.Glyphs
+import app.oneos.design.Motion
 import app.oneos.design.PrimaryButton
 import app.oneos.design.QuietButton
 import app.oneos.design.SceneryBackground
 import app.oneos.design.SecondaryButton
 import app.oneos.design.Text
 import app.oneos.design.Theme
+import app.oneos.design.WorkingDrop
 import app.oneos.design.glass
+import app.oneos.design.motionSpec
 import app.oneos.design.reducedMotion
+import app.oneos.design.rememberElapsed
 import app.oneos.design.rememberHaptics
 import app.oneos.generation.GenerationProblem
 import app.oneos.generation.ProviderId
 import app.oneos.icons.IconImage
+import app.oneos.icons.LivingIcon
 import app.oneos.icons.ProblemStep
 import app.oneos.icons.R
-import app.oneos.icons.arrival
 import app.oneos.icons.displayName
 import app.oneos.icons.formatCost
+import app.oneos.icons.formatDuration
 import app.oneos.icons.ink
 import app.oneos.icons.needsTextShadow
 import app.oneos.icons.rememberOriginal
@@ -161,6 +168,7 @@ private fun SampleRow(icon: IconEntity, job: JobEntity?, state: SamplesState, ti
     val restyled = versionId?.let { rememberStyled(icon, state.style, state.backdrop.wallpaperColor, 360, it) }
     val problem = job?.problem?.let { name -> GenerationProblem.entries.firstOrNull { it.name == name } }
     val ink = state.backdrop.scenery.ink
+    val waiting by animateFloatAsState(if (job?.state == JobState.PENDING) 0.34f else 1f, motionSpec(Motion.gentle()), label = "waiting")
     if (job == null) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
             IconImage(original, Modifier.size(92.dp))
@@ -177,10 +185,24 @@ private fun SampleRow(icon: IconEntity, job: JobEntity?, state: SamplesState, ti
         Glyph(Glyphs.Forward, color = ink.copy(alpha = 0.7f), size = 22.dp)
         Column(Modifier.width(140.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(112.dp), Alignment.Center) {
-                when {
-                    restyled != null -> IconImage(restyled, Modifier.fillMaxSize().arrival(versionId, haptics::land))
-                    job.state == JobState.FAILED -> Glyph(Glyphs.Alert, color = Theme.colors.danger, size = 34.dp)
-                    else -> GlowingTile(active = job.state == JobState.RUNNING)
+                if (job.state == JobState.FAILED && restyled == null) {
+                    Glyph(Glyphs.Alert, color = Theme.colors.danger, size = 34.dp)
+                } else {
+                    // Das Original schmilzt und erstarrt an derselben Stelle zur neuen Fassung.
+                    val working = job.state == JobState.RUNNING
+                    val description = stringResource(if (restyled != null) R.string.icon_drawn else if (working) R.string.icon_working else R.string.samples_waiting)
+                    LivingIcon(
+                        original = original,
+                        restyled = restyled,
+                        revision = versionId,
+                        working = working,
+                        seed = job.position,
+                        onArrive = haptics::land,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = waiting }
+                            .semantics { contentDescription = description },
+                    )
                 }
             }
             if (problem != null) {
@@ -188,37 +210,6 @@ private fun SampleRow(icon: IconEntity, job: JobEntity?, state: SamplesState, ti
             }
         }
     }
-}
-
-/** Platz für ein Symbol, das gerade entsteht. Glüht im Takt, solange daran gearbeitet wird. */
-@Composable
-private fun GlowingTile(active: Boolean) {
-    val ember = Theme.colors.ember
-    val glow = if (active && !reducedMotion) {
-        rememberInfiniteTransition(label = "glow").animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
-            label = "glow",
-        ).value
-    } else {
-        if (active) 0.8f else 0.3f
-    }
-    val description = stringResource(if (active) R.string.icon_working else R.string.samples_waiting)
-    Box(
-        Modifier.fillMaxSize().padding(4.dp).semantics { contentDescription = description }.drawBehind {
-            val radius = CornerRadius(size.width * 0.28f)
-            drawRoundRect(ember.copy(alpha = 0.10f + 0.12f * glow), cornerRadius = radius)
-            val stroke = 2.5.dp.toPx()
-            drawRoundRect(
-                ember.copy(alpha = glow),
-                topLeft = Offset(stroke / 2, stroke / 2),
-                size = Size(size.width - stroke, size.height - stroke),
-                cornerRadius = radius,
-                style = Stroke(stroke),
-            )
-        },
-    )
 }
 
 @Composable
@@ -246,11 +237,13 @@ private fun Panel(state: SamplesState, actions: SamplesActions) {
             }
         }
         batch.isOpen -> {
+            val seconds = rememberElapsed(batch.running.mapNotNull { it.startedAt }.minOrNull())
+            if (batch.running.isNotEmpty()) WorkingDrop(size = 26.dp)
             Text(
-                if (batch.problem == GenerationProblem.OFFLINE) {
-                    stringResource(R.string.batch_offline_text)
-                } else {
-                    stringResource(R.string.samples_running_text)
+                when {
+                    batch.problem == GenerationProblem.OFFLINE -> stringResource(R.string.batch_offline_text)
+                    seconds != null -> stringResource(R.string.samples_running_since, formatDuration(seconds))
+                    else -> stringResource(R.string.samples_running_text)
                 },
                 style = Theme.type.caption,
                 color = colors.inkSoft,
