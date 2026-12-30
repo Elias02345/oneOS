@@ -3,12 +3,14 @@ package app.oneos.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import app.oneos.device.BundledCodex
 import app.oneos.device.LauncherAppSource
 import app.oneos.generation.BatchOutcome
 import app.oneos.generation.GenerationProblem
 import app.oneos.generation.ProviderId
 import app.oneos.generation.codex.CodexClient
+import app.oneos.generation.codex.CodexProcess
+import app.oneos.generation.codex.CodexRuntime
+import app.oneos.generation.codex.LoopbackProxy
 import app.oneos.model.BuiltInStyle
 import app.oneos.model.PixelImage
 import com.google.common.truth.Truth.assertThat
@@ -24,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -41,7 +44,7 @@ class BatchRepositoryTest {
     private val online = MutableStateFlow(true)
     private val batches = BatchRepository(
         database.batches(), database.versions(), icons, styles, settings,
-        ProviderFactory(settings, secrets, CodexClient(BundledCodex(context), CodexAccounts(secrets), CoroutineScope(Dispatchers.Default), "test")), files, references, { id, _ -> scheduled += id }, online,
+        ProviderFactory(settings, secrets, CodexClient(NoCodex, CodexAccounts(secrets), CoroutineScope(Dispatchers.Default), "test")), files, references, { id, _ -> scheduled += id }, online,
     )
     private val ids = List(4) { "com.example.app$it/com.example.app$it.Main" }
 
@@ -240,6 +243,13 @@ class BatchRepositoryTest {
         val picked = SamplePicker.pick(all).map { it.brandColor }
         assertThat(picked).containsAtLeast(0xFFE0352F.toInt(), 0xFF2F6BD8.toInt())
         assertThat(SamplePicker.pick(all.take(2))).hasSize(2)
+    }
+
+    private object NoCodex : CodexRuntime {
+        override val isAvailable = false
+        override val home = File("codex")
+
+        override fun start(proxy: LoopbackProxy): CodexProcess = error("Codex fehlt")
     }
 
     private companion object {

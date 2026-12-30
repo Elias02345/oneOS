@@ -16,8 +16,8 @@ Remastern, nicht neu gestalten. Der Standardstil behält Grundfarbe, Symbol und 
 | `:core:design` | Android | Farben, Typografie, Glas, Bedienelemente |
 | `:core:data` | Android | Datenbank, Einstellungen, Zugangsdaten, Repositories, `AppGraph` |
 | `:core:model` | JVM | Gemeinsame Datentypen, Prompt-Vorlage, Stil-Datei |
-| `:device` | Android | Installierte Apps, Hintergrundbild, Keystore, Paketinstallation, Theme Park |
-| `:engine:generation` | JVM | Anbieter-Schnittstelle, OpenAI, Bridge, Offline-Test, `BatchRunner` |
+| `:device` | Android | Installierte Apps, Hintergrundbild, Keystore, Paketinstallation, Theme Park, Start der Codex CLI |
+| `:engine:generation` | JVM | Anbieter-Schnittstelle, ChatGPT über Codex, OpenAI, Bridge, Offline-Test, `BatchRunner` |
 | `:engine:render` | JVM | Zeichnet aus einem Symbol das fertige Icon |
 | `:engine:pack` | JVM | Baut und signiert das Icon-Pack-APK |
 | `:e2e` | Test | Bedient die Release-App von außen |
@@ -53,6 +53,16 @@ cd bridge && npm test                            # Codex-Bridge
 - `BatchRepository` hält den Stand in Room, `BatchWorker` arbeitet ihn ab. Der Datenbankstand entscheidet, ob weitergemacht wird: Pause und Abbruch ändern nur ihn.
 - `GenerationProblem.stopsBatch` trennt Ursachen, die alle Icons treffen, von Fehlern einzelner Icons.
 - Proben (`BatchKind.SAMPLE`) werden erst mit der Freigabe aktiv. Ändern sich Prompt oder Referenzbilder, verlangt der nächste Batch neue Proben.
+
+## ChatGPT über Codex
+
+- `CodexClient` bedient die Original-CLI als App-Server über Ein- und Ausgabe. Anmeldung und Bildauftrag laufen ausschließlich über sie, die App spricht nie selbst mit den Servern hinter ChatGPT.
+- `:app` holt die Programme mit `extractCodex` aus den npm-Paketen und prüft sie gegen `bridge/package-lock.json`. Die Version in `libs.versions.toml` und in `bridge/package.json` muss gleich sein.
+- `oneos.codexAbis` bestimmt die Prozessoren. Leer gelassen baut die App schneller und ohne ChatGPT, im Emulator braucht es `-Poneos.codexAbis=x86_64`.
+- Android führt Programme nur aus dem Ordner der nativen Bibliotheken aus, daher die Namen `libcodex.so` und `libcodex_host.so` und `useLegacyPackaging`.
+- Die CLI findet auf Android weder Nameserver noch Zertifikate. `LoopbackProxy` und `BundledCodex` stellen beides.
+- `auth.json` liegt nur im Klartext, solange die CLI läuft. Danach bleibt die Fassung im `SecretStore`.
+- `FakeOpenAi` stellt die Server nach. `CodexTest` startet damit das echte Programm im Emulator, `CodexClientTest` auf dem Rechner, wenn `CODEX_BIN` auf den Ordner der Programme zeigt.
 
 ## Icon-Pack
 

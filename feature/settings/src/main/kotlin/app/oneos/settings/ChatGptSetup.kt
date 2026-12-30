@@ -6,6 +6,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,11 +46,13 @@ data class ChatGptState(
     val email: String? = null,
     val plan: String? = null,
     val signIn: SignInState = SignInState.Idle,
-)
+) {
+    val isSigningIn: Boolean get() = !signedIn && (signIn is SignInState.Preparing || signIn is SignInState.Waiting)
+}
 
 @Composable
-internal fun ChatGptSetup(state: ChatGptState, check: CheckState, actions: ProviderActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+internal fun ChatGptSetup(state: ChatGptState, check: CheckState, actions: ProviderActions, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val signIn = state.signIn
         when {
             state.signedIn -> {
@@ -63,20 +66,24 @@ internal fun ChatGptSetup(state: ChatGptState, check: CheckState, actions: Provi
                 }
                 CheckResult(check, ProviderId.CODEX, onRetry = { actions.check(ProviderId.CODEX) })
             }
-            signIn is SignInState.Preparing -> Text(
-                stringResource(R.string.chatgpt_preparing),
-                style = Theme.type.label,
-                color = Theme.colors.ember,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 6.dp),
-            )
+            signIn is SignInState.Preparing -> {
+                Notice(
+                    stringResource(R.string.chatgpt_preparing),
+                    stringResource(R.string.chatgpt_preparing_text),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    tone = NoticeTone.WORKING,
+                    icon = Glyphs.Account,
+                )
+                SecondaryButton(stringResource(R.string.cancel), actions.cancelSignIn, Modifier.fillMaxWidth())
+            }
             signIn is SignInState.Waiting -> WaitingForBrowser(signIn, actions)
             else -> {
                 if (signIn is SignInState.Failed) SignInProblem(signIn.problem)
-                PrimaryButton(stringResource(R.string.chatgpt_sign_in), actions.signIn, Modifier.fillMaxWidth())
+                SecondaryButton(stringResource(R.string.chatgpt_sign_in), actions.signIn, Modifier.fillMaxWidth(), icon = Glyphs.Account)
                 Text(stringResource(R.string.chatgpt_help), style = Theme.type.caption, color = Theme.colors.inkSoft)
             }
         }
-        Text(stringResource(R.string.chatgpt_model, CodexProvider.MODEL), style = Theme.type.caption, color = Theme.colors.inkSoft)
+        if (!state.isSigningIn) Text(stringResource(R.string.chatgpt_model, CodexProvider.MODEL), style = Theme.type.caption, color = Theme.colors.inkSoft)
     }
 }
 
@@ -129,8 +136,10 @@ private fun SignInProblem(problem: GenerationProblem) {
 
 /** Der Code landet in der Zwischenablage, damit er im Browser nur noch eingefügt werden muss. */
 fun SignInState.Waiting.openInBrowser(context: Context) {
-    val clip = ClipData.newPlainText(context.getString(R.string.chatgpt_code), code).apply {
-        description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    val clip = ClipData.newPlainText(context.getString(R.string.chatgpt_code), code)
+    // Der Code gehört nicht in die Vorschau der Zwischenablage.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     }
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     try {

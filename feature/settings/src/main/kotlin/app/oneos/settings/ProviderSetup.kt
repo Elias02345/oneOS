@@ -63,6 +63,11 @@ class ProviderActions(
 @Composable
 fun ProviderSetup(state: ProviderState, actions: ProviderActions, modifier: Modifier = Modifier) {
     val selected = state.settings.provider
+    if (selected == ProviderId.CODEX && state.chatGpt.isSigningIn) {
+        // Jetzt zählt nur der Code, die Auswahl würde ihn aus dem Bild schieben.
+        ChatGptSetup(state.chatGpt, state.check, actions, modifier)
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Section(title = null) {
             if (state.chatGpt.available) {
