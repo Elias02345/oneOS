@@ -5,11 +5,11 @@ import app.oneos.generation.GenerationProblem
 import app.oneos.generation.codex.CodexAccount
 import app.oneos.generation.codex.CodexAccountStore
 import app.oneos.generation.codex.CodexClient
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Legt die Anmeldung von Codex verschlüsselt ab. */
@@ -45,15 +45,14 @@ class ChatGptSignIn(private val codex: CodexClient, private val scope: Coroutine
         if (job?.isActive == true) return
         current.value = SignInState.Preparing
         job = scope.launch {
-            current.value = try {
-                codex.signIn { current.value = SignInState.Waiting(it.url, it.code) }
+            val result = try {
+                codex.signIn { if (isActive) current.value = SignInState.Waiting(it.url, it.code) }
                 SignInState.Idle
             } catch (error: GenerationException) {
                 SignInState.Failed(error.problem)
-            } catch (error: CancellationException) {
-                current.value = SignInState.Idle
-                throw error
             }
+            // Ein abgebrochener Vorgang darf den Zustand eines neuen nicht überschreiben.
+            if (isActive) current.value = result
         }
     }
 
