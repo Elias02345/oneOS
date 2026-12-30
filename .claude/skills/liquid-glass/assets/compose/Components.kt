@@ -79,17 +79,19 @@ fun LiquidTabBar(
     val colors = LocalGlassColors.current
     val liquid = rememberLiquid()
     val surface = rememberLayerBackdrop()
+    // Deckendes Glas lässt sich nicht aufnehmen, der Tropfen steht dann auf derselben Farbe.
+    val solid = rememberCanvasBackdrop { drawRect(colors.glassSolid) }
     LiquidTrack(
         count, selected, onSelect,
         dropletShape = CapsuleShape,
-        dropletColor = colors.ink.copy(alpha = if (colors.isDark) 0.13f else 0.08f),
+        dropletColor = Color.White.copy(alpha = if (colors.isDark) 0.07f else 0.30f),
         role = Role.Tab,
         inset = 5.dp,
         modifier = modifier.height(64.dp).width(itemWidth * count + 10.dp).liquidTouch(liquid),
-        base = surface,
+        base = if (LocalGlass.current.mode == GlassMode.SOLID) solid else surface,
         growX = 0.10f,
         growY = 0.24f,
-        raised = false,
+        solidBody = true,
         track = { Box(Modifier.matchParentSize().glass(CapsuleShape, GlassWeight.BAR, liquid, export = surface)) },
         item = item,
     )
@@ -116,7 +118,6 @@ fun LiquidSegments(
         base = rememberCanvasBackdrop { drawRect(well) },
         growX = 0.06f,
         growY = 0.22f,
-        raised = true,
         track = { Box(Modifier.matchParentSize().clip(RoundedCornerShape(23.dp)).drawBehind { drawRect(well) }) },
         item = item,
     )

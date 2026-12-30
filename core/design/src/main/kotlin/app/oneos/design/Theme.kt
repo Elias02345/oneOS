@@ -34,7 +34,6 @@ data class Colors(
     val glassClear: Color,
     val glassTinted: Color,
     val glassSolid: Color,
-    val glassEdge: Color,
 )
 
 val LightColors = Colors(
@@ -52,7 +51,6 @@ val LightColors = Colors(
     glassClear = Color(0x47F6FBF7),
     glassTinted = Color(0xDDF6FBF7),
     glassSolid = Color(0xFFF8FBF8),
-    glassEdge = Color(0x24081510),
 )
 
 val DarkColors = Colors(
@@ -70,7 +68,6 @@ val DarkColors = Colors(
     glassClear = Color(0x470C1512),
     glassTinted = Color(0xE0121C18),
     glassSolid = Color(0xFF1A2520),
-    glassEdge = Color(0x66000000),
 )
 
 internal val LocalColors = staticCompositionLocalOf { LightColors }
@@ -103,7 +100,6 @@ fun OneOsTheme(
         LocalType provides Typography(),
         LocalGlass provides GlassEnvironment(backdrop = null, mode = rememberGlassMode(glass), tint = glass.tint),
         LocalReducedMotion provides calm,
-        LocalLight provides rememberLight(calm),
         LocalAmbience provides ambience,
         LocalIndication provides PressIndication,
         LocalTextSelectionColors provides selection,

@@ -85,9 +85,21 @@ const NS = "http://www.w3.org/2000/svg";
 let defs;
 let serial = 0;
 
+/** Ablenkung eines senkrechten Blicks an einer Stelle der Wölbung (Snellius). [u] läuft von 0 (flache Mitte) bis 1 (Kante). */
+function bend(u) {
+  const rest = 1 - u ** 4;
+  const slope = u ** 3 / rest ** 0.75;
+  const nz = 1 / Math.hypot(1, slope);
+  const eta = 1 / 1.5;
+  const k = Math.sqrt(1 - eta * eta * (1 - nz * nz)) - eta * nz;
+  return (k * slope * nz * rest ** 0.25) / (eta + k * nz);
+}
+
+const strongest = Math.max(...Array.from({ length: 100 }, (_, step) => bend(step / 100)));
+
 /**
  * Verschiebungskarte für ein abgerundetes Rechteck. Rot steht für x, Grün für y.
- * Nur der Rand bricht: innen ist das Glas flach, zum Rand krümmt es sich wie ein Kreisbogen.
+ * Nur der Rand bricht, die Mitte ist flach. Das Profil dazwischen läuft ohne Knick aus.
  */
 function lensMap(width, height, radius, depth) {
   const canvas = document.createElement("canvas");
@@ -111,11 +123,10 @@ function lensMap(width, height, radius, depth) {
         ny = (qy / (corner || 1)) * Math.sign(py);
       } else if (qx > qy) nx = Math.sign(px);
       else ny = Math.sign(py);
-      const t = Math.min(Math.max(1 - inside / depth, 0), 1);
-      const bend = 1 - Math.sqrt(1 - t * t);
+      const shift = bend(Math.min(Math.max(1 - inside / depth, 0), 0.995)) / strongest;
       const at = (y * width + x) * 4;
-      image.data[at] = 127.5 - nx * bend * 127.5;
-      image.data[at + 1] = 127.5 - ny * bend * 127.5;
+      image.data[at] = 127.5 - nx * shift * 127.5;
+      image.data[at + 1] = 127.5 - ny * shift * 127.5;
       image.data[at + 2] = 128;
       image.data[at + 3] = 255;
     }
@@ -148,17 +159,17 @@ function lens(element, { blur, depth, amount, dispersion }) {
     const filter = make("filter", { id, x: 0, y: 0, width, height, filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" }, defs);
     make("feGaussianBlur", { in: "SourceGraphic", stdDeviation: blur, result: "soft", edgeMode: "duplicate" }, filter);
     make("feImage", { href: lensMap(width, height, radius, depth), x: 0, y: 0, width, height, preserveAspectRatio: "none", result: "map" }, filter);
-    const bend = (scale, result) => make("feDisplacementMap", { in: "soft", in2: "map", scale, xChannelSelector: "R", yChannelSelector: "G", result }, filter);
+    const shift = (scale, result) => make("feDisplacementMap", { in: "soft", in2: "map", scale, xChannelSelector: "R", yChannelSelector: "G", result }, filter);
     if (dispersion) {
       // Rot bricht schwächer als Blau, daraus entstehen feine Farbsäume.
       const only = { r: "1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0", g: "0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0", b: "0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" };
       Object.entries(only).forEach(([channel, values], index) => {
-        bend(amount * 2 * (1 + (index - 1) * dispersion), `bent-${channel}`);
+        shift(amount * 2 * (1 + (index - 1) * dispersion), `bent-${channel}`);
         make("feColorMatrix", { in: `bent-${channel}`, values, result: channel }, filter);
       });
       make("feBlend", { in: "r", in2: "g", mode: "screen", result: "rg" }, filter);
       make("feBlend", { in: "rg", in2: "b", mode: "screen" }, filter);
-    } else bend(amount * 2, "bent");
+    } else shift(amount * 2, "bent");
     element.style.backdropFilter = `url(#${id}) saturate(1.5)`;
   };
   new ResizeObserver(build).observe(element);
@@ -168,9 +179,10 @@ function lens(element, { blur, depth, amount, dispersion }) {
 /* ---------- Glasfläche ---------- */
 
 const weights = {
-  control: { blur: 2.5, depth: 14, amount: 26, swell: 7, dispersion: 0.12 },
-  bar: { blur: 4.5, depth: 20, amount: 38, swell: 5, dispersion: 0.12 },
-  sheet: { blur: 20, depth: 22, amount: 34, swell: 0, dispersion: 0 },
+  control: { blur: 1.5, depth: 16, amount: 20, swell: 7, dispersion: 0.1 },
+  bar: { blur: 2.5, depth: 24, amount: 28, swell: 5, dispersion: 0.1 },
+  sheet: { blur: 20, depth: 26, amount: 25, swell: 0, dispersion: 0 },
+  droplet: { blur: 0.4, depth: 14, amount: 9, dispersion: 0.1 },
 };
 
 /** Macht aus einem Element eine Glasfläche, die auf Berührung reagiert. */
@@ -186,7 +198,6 @@ export function glass(element, weight = "control") {
   lens(body, optics);
   if (!swell) return;
 
-  let touch = { x: 0, y: 0 };
   const paint = () => {
     const width = element.offsetWidth;
     const height = element.offsetHeight;
@@ -200,26 +211,16 @@ export function glass(element, weight = "control") {
     const scaleX = 1 + grow / width + (Math.abs(x) - Math.abs(y) * 0.6) * stretch;
     const scaleY = 1 + grow / height + (Math.abs(y) - Math.abs(x) * 0.6) * stretch;
     element.style.transform = `translate(${x * narrow * 0.16}px, ${y * narrow * 0.16}px) scale(${scaleX}, ${scaleY})`;
-    body.style.setProperty("--lg-press", Math.max(press.value, 0).toFixed(3));
   };
   const press = new Spring(0, paint);
   const pullX = new Spring(0, paint);
   const pullY = new Spring(0, paint);
-  const light = (event) => {
-    const box = element.getBoundingClientRect();
-    touch = { x: event.clientX, y: event.clientY };
-    body.style.setProperty("--lg-x", `${event.clientX - box.left}px`);
-    body.style.setProperty("--lg-y", `${event.clientY - box.top}px`);
-    body.style.setProperty("--lg-reach", `${Math.min(box.width, box.height) * 1.5}px`);
-  };
   element.addEventListener("pointerdown", (event) => {
     if (element.disabled) return;
-    light(event);
-    const start = touch;
+    const start = { x: event.clientX, y: event.clientY };
     press.to(1, springs.swell);
     const move = (next) => {
       if (next.pointerId !== event.pointerId) return;
-      light(next);
       if (calm.matches) return;
       pullX.to(next.clientX - start.x, springs.follow);
       pullY.to(next.clientY - start.y, springs.follow);
@@ -336,6 +337,8 @@ export function track(element) {
   };
   new ResizeObserver(measure).observe(element);
   measure();
+  // Auch in Ruhe ein eigenes Stück Glas: Er bricht die Leiste, auf der er liegt.
+  lens(view, weights.droplet);
 
   const select = (index, notify = true) => {
     move.at.to(index);
@@ -409,18 +412,6 @@ export function toggle(element) {
       move.hold.to(0);
       if (dragged) set(move.at.target > 0.5);
     },
-  });
-}
-
-/** Lässt die Glanzkanten der Neigung folgen. iOS verlangt dafür einen Aufruf aus einem Klick heraus. */
-export async function tilt() {
-  if (calm.matches || typeof DeviceOrientationEvent === "undefined") return;
-  if (DeviceOrientationEvent.requestPermission && (await DeviceOrientationEvent.requestPermission()) !== "granted") return;
-  let angle = 135;
-  addEventListener("deviceorientation", (event) => {
-    const goal = 135 + Math.max(-45, Math.min(45, event.gamma ?? 0)) * 1.5;
-    angle += (goal - angle) * 0.12;
-    document.documentElement.style.setProperty("--lg-light", `${Math.round(angle / 2.5) * 2.5}deg`);
   });
 }
 

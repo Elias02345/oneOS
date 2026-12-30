@@ -1,26 +1,26 @@
 # Jetpack Compose
 
-Grundlage ist die Bibliothek [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) von Kyant (Apache-2.0). Sie zeichnet den Inhalt auf und bricht ihn mit einem Laufzeit-Shader. Die Dateien in `assets/compose` setzen Verhalten und Bedienelemente darauf.
+Grundlage ist die Bibliothek [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) von Kyant (Apache-2.0). Sie zeichnet den Inhalt auf und reicht ihn an einen Laufzeit-Shader weiter. Den Shader für Brechung, Spiegelung und Glasfarbe bringt `assets/compose` selbst mit, dazu Verhalten und Bedienelemente.
 
 ## Einbauen
 
 ```kotlin
 implementation("io.github.kyant0:backdrop:2.0.2")
-implementation("androidx.lifecycle:lifecycle-runtime-compose:<Version des Projekts>")
 ```
 
-`compileSdk` 36 oder neuer, `minSdk` 31 für die Unschärfe. Brechung gibt es ab Android 13, darunter bleibt automatisch Unschärfe. Haptik braucht `android.permission.VIBRATE`, der Neigungssensor keine Berechtigung.
+`compileSdk` 36 oder neuer, `minSdk` 31 für die Unschärfe. Brechung gibt es ab Android 13, darunter bleibt automatisch Unschärfe. Haptik braucht `android.permission.VIBRATE`.
 
 Alle Dateien aus `assets/compose` in ein Paket des Projekts kopieren und `package liquidglass` anpassen.
 
 | Datei | Inhalt |
 | --- | --- |
 | `Glass.kt` | `LiquidGlassTheme`, `GlassStage`, `Modifier.glass`, `OnGlass`, Rückfallstufen |
+| `GlassOptics.kt` | Der Shader und die Glasfarbe `GlassTone` |
 | `Liquid.kt` | Verhalten unter dem Finger: `rememberLiquid`, `Modifier.liquidTouch` |
 | `LiquidTrack.kt` | Spur mit Tropfen, Grundlage eigener Auswahlen |
 | `LiquidSwap.kt` | Austausch von schwebendem Glas |
 | `Components.kt` | `LiquidButton`, `LiquidTabBar`, `LiquidSegments`, `LiquidSwitch` |
-| `Light.kt`, `Motion.kt` | Licht nach Neigung, Federn, Haptik |
+| `Motion.kt` | Federn, Haptik |
 
 ## Aufbau
 
@@ -54,11 +54,12 @@ Box(
 )
 ```
 
-Nur `RoundedCornerShape` und verwandte Formen, der Shader kennt keine anderen. `indication = null`, weil das Leuchten die Rückmeldung ist.
+Nur `RoundedCornerShape` und verwandte Formen, der Shader kennt keine anderen. `indication = null`, weil Anschwellen und Wölbung die Rückmeldung sind.
 
 ## Stolpersteine
 
 - **Ziehen beginnt nie:** `awaitFirstDown` im Durchgang `Initial` sieht danach noch, wie `clickable` die Berührung verbraucht, und bricht ab. Den Standard-Durchgang `Main` nehmen.
 - **`GlassStage` braucht eine feste Größe.** In einer umschließenden Box ohne Größe fällt sie auf null zusammen.
-- **Überstrahlte Leisten:** `glow` je Größe abstufen, große Flächen vertragen nur gut 40 %.
+- **Glas scheint am Bildschirmrand durch:** Die Unschärfe streut dort ins Leere. `GlassTone.opaque` gleicht das aus.
+- **Bunter Doppelgänger im Rand des Tropfens:** Er spiegelt entfernte Einträge der zweiten Fassung. `LiquidTrack` blendet sie deshalb aus.
 - **Screenshot-Tests:** Roborazzi mit `robolectric.pixelCopyRenderMode=hardware`, sonst fehlen Unschärfe und Brechung. Nach simulierten Berührungen auf Ruhe warten.

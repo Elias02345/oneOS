@@ -31,7 +31,7 @@
   </div>
 </div>
 <script type="module">
-  import { liquidGlass, tilt } from "./liquid-glass.js";
+  import { liquidGlass } from "./liquid-glass.js";
   const colors = [["#38d15a", "#0c8a43"], ["#ff5a4a", "#c81e2b"], ["#4a92ff", "#1f4fd0"], ["#fff", "#d9dee4"], ["#ffb02e", "#ef6c0c"], ["#2b2d33", "#0c0d10"], ["#9a6bff", "#5b2fd0"], ["#ff6fa3", "#d92a6b"]];
   document.querySelector("main").innerHTML = Array.from({ length: 44 }, (_, n) => {
     const [a, b] = colors[(n * 5 + (n >> 2)) % colors.length];
@@ -44,7 +44,6 @@
     root.dataset.lgTheme = dark ? "dark" : "light";
     document.body.style.background = dark ? "#06283a" : "#c9dfe4";
     button.lastChild.data = dark ? "Hell" : "Dunkel";
-    tilt();
   });
   liquidGlass();
 </script>

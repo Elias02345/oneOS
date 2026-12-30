@@ -77,6 +77,7 @@ cd bridge && npm test                            # Codex-Bridge
 
 - Nur Compose Foundation mit eigenen Bausteinen aus `:core:design`, kein Material.
 - `GlassStage` trennt Inhalt und schwebende Ebene. In `overlay` bricht Glas den Inhalt darunter. Bedienelemente im Inhalt sind ebenfalls aus Glas, brechen aber nur ihre eigene Spur.
+- `GlassOptics.kt` rechnet Brechung, Spiegelung und Glasfarbe in einem Shader. Licht wird nie gemalt: keine Kanten, kein Glanz, kein Leuchten auf dem Glas.
 - `Liquid` lässt eine Fläche auf Berührung reagieren, `LiquidTrack` und `Droplet` tragen Tab-Leiste, Umschalter, Schalter und Regler, `LiquidSwap` tauscht schwebendes Glas aus. Neue Bedienelemente nutzen diese Bausteine statt eigener Animationen.
 - Bewegungswerte werden nur beim Zeichnen gelesen, nie in der Komposition. Sonst reicht die Zeit für 120 Bilder pro Sekunde nicht.
 - Seiten zeichnen ihren Grund mit `pageGround`.
@@ -87,7 +88,7 @@ cd bridge && npm test                            # Codex-Bridge
 
 ## Skill
 
-`.claude/skills/liquid-glass` trägt das Glas dieser App in andere Projekte. Ändern sich `Glass`, `Liquid`, `LiquidTrack` oder `Motion` in `:core:design`, gehören die Fassungen unter `assets/compose` nachgezogen.
+`.claude/skills/liquid-glass` trägt das Glas dieser App in andere Projekte. Ändern sich `Glass`, `GlassOptics`, `Liquid`, `LiquidTrack` oder `Motion` in `:core:design`, gehören die Fassungen unter `assets/compose` nachgezogen.
 
 ## Konventionen
 

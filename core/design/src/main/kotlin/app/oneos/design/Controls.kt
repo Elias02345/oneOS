@@ -403,7 +403,6 @@ fun <T> Segmented(
         base = rememberCanvasBackdrop { drawRect(colors.well) },
         growX = 0.06f,
         growY = 0.22f,
-        raised = true,
         track = { Box(Modifier.matchParentSize().clip(shape).background(colors.well)) },
     ) { position, active ->
         Text(

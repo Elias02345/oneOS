@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 data class Tab(val label: String, val icon: ImageVector)
@@ -21,19 +23,21 @@ fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit, modifier: Mo
     val colors = Theme.colors
     val liquid = rememberLiquid()
     val surface = rememberLayerBackdrop()
+    // Deckendes Glas lässt sich nicht aufnehmen, der Tropfen steht dann auf derselben Farbe.
+    val solid = rememberCanvasBackdrop { drawRect(colors.glassSolid) }
     LiquidTrack(
         count = tabs.size,
         selected = selected,
         onSelect = onSelect,
         dropletShape = CapsuleShape,
-        dropletColor = colors.ink.copy(alpha = if (colors.isDark) 0.13f else 0.08f),
+        dropletColor = Color.White.copy(alpha = if (colors.isDark) 0.07f else 0.30f),
         role = Role.Tab,
         inset = 5.dp,
         modifier = modifier.height(64.dp).width(TAB_WIDTH * tabs.size + 10.dp).liquidTouch(liquid),
-        base = surface,
+        base = if (LocalGlass.current.mode == GlassMode.SOLID) solid else surface,
         growX = 0.10f,
         growY = 0.24f,
-        raised = false,
+        solidBody = true,
         track = { Box(Modifier.matchParentSize().glass(CapsuleShape, GlassWeight.BAR, liquid, export = surface)) },
     ) { index, active ->
         val color = if (active) colors.accent else colors.ink

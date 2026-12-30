@@ -22,7 +22,7 @@ Label("Karte", systemImage: "map")
 - `GlassEffectContainer` lässt nahe Flächen verschmelzen und ist nötig, damit Glas nicht auf Glas liegt.
 - `glassEffectID(_:in:)` mit einem `@Namespace` verwandelt Flächen ineinander.
 - `TabView`, `NavigationStack` und `toolbar` bekommen Glas von allein. Eigene Hintergründe dort entfernen.
-- Ältere Systeme: `.ultraThinMaterial` in einer Kapsel, dazu eine Glanzkante als `strokeBorder` mit Verlauf.
+- Ältere Systeme: `.ultraThinMaterial` in einer Kapsel, ohne gezeichneten Rand.
 
 ## Flutter
 
@@ -45,15 +45,22 @@ float sdf(vec2 p, vec2 b, float r) {
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
-// d < 0 innen. Liefert, von wo das Glas an dieser Stelle liest.
-vec2 refracted(vec2 p, vec2 b, float r, float depth, float amount) {
-    float d = sdf(p, b, r);
-    float t = clamp(1.0 + d / depth, 0.0, 1.0);
-    float bend = 1.0 - sqrt(1.0 - t * t);
-    vec2 e = vec2(0.5, 0.0);
-    vec2 n = normalize(vec2(sdf(p + e.xy, b, r) - sdf(p - e.xy, b, r), sdf(p + e.yx, b, r) - sdf(p - e.yx, b, r)) + 1e-5);
-    return p - n * bend * amount;
+// Wie weit ein senkrechter Blick im Glas zur Seite wandert. u: 0 in der flachen Mitte, 1 an der Kante.
+float bend(float ior, float nz, float nxy) {
+    float eta = 1.0 / ior;
+    float k = eta * nz - sqrt(max(1.0 - eta * eta * (1.0 - nz * nz), 0.0));
+    return k * nxy / (eta - k * nz);
+}
+
+// n: Richtung nach außen. Liefert, von wo das Glas liest, und in mirror den Anteil der Spiegelung.
+vec2 refracted(vec2 p, vec2 n, float inside, float bevel, float depth, float ior, out float mirror) {
+    float u = clamp(1.0 - inside / bevel, 0.0, 0.995);
+    float rest = 1.0 - u * u * u * u;
+    float slope = u * u * u / pow(rest, 0.75);
+    float nz = inversesqrt(1.0 + slope * slope);
+    mirror = pow(1.0 - nz, 3.0);
+    return p + n * bend(ior, nz, slope * nz) * depth * pow(rest, 0.25);
 }
 ```
 
-Erst weichzeichnen, dann brechen. Für Farbsäume dreimal lesen, mit `amount` mal 0,88, 1,0 und 1,12.
+Erst weichzeichnen, dann brechen. `inside` ist der Abstand zur Kante, also `-sdf(...)`. Für Farbsäume dreimal lesen, mit `ior` 1,46, 1,50 und 1,54. Mit `mirror` die Farbe einmischen, die 22 Punkte weiter außen in Richtung `n` liegt.

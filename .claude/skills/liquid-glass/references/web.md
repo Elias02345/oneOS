@@ -35,9 +35,9 @@ Farben über die Variablen am Anfang der CSS-Datei, Dunkel mit `data-lg-theme="d
 
 ## Wie die Brechung entsteht
 
-`backdrop-filter: url(#filter)` wendet einen SVG-Filter auf alles hinter dem Element an. Eine Karte in Größe des Elements sagt `feDisplacementMap`, wohin jeder Punkt verschoben wird: Rot für x, Grün für y, 127,5 heißt „bleibt“. Drei leicht verschieden starke Durchgänge für Rot, Grün und Blau ergeben die Farbsäume.
+`backdrop-filter: url(#filter)` wendet einen SVG-Filter auf alles hinter dem Element an. Eine Karte in Größe des Elements sagt `feDisplacementMap`, wohin jeder Punkt verschoben wird: Rot für x, Grün für y, 127,5 heißt „bleibt“. Die Spiegelung der Umgebung fehlt im Web, weil der Filter nur sieht, was genau hinter dem Element liegt. Drei leicht verschieden starke Durchgänge für Rot, Grün und Blau ergeben die Farbsäume.
 
-Das können nur Chromium-Browser, also Chrome, Edge und Samsung Internet. Safari und Firefox kennen den SVG-Teil nicht und bekommen Unschärfe mit Glanzkante. Das ist bereits eingebaut. In der Beschreibung für den Nutzer ehrlich erwähnen.
+Das können nur Chromium-Browser, also Chrome, Edge und Samsung Internet. Safari und Firefox kennen den SVG-Teil nicht und bekommen Unschärfe mit getönter Fläche. Das ist bereits eingebaut. In der Beschreibung für den Nutzer ehrlich erwähnen.
 
 ## React und andere
 
@@ -70,5 +70,4 @@ export function LiquidTabs({ items, value, onChange }) {
 - **Kein `overflow: hidden`, `filter`, `opacity` oder `mask` an Eltern des Glases.** Sie bilden einen neuen Bezug, und `backdrop-filter` sieht dann nur noch bis dorthin.
 - **`transform` am Glas selbst ist in Ordnung,** die Komponenten setzen es für die Verformung. Zum Platzieren einen Wrapper nehmen, sonst überschreibt es die eigene Lage.
 - **Senkrechtes Scrollen** bleibt dank `touch-action: pan-y` möglich.
-- **`tilt()`** für das wandernde Licht braucht auf iOS einen Aufruf aus einem Klick.
 - **Größe:** Karten für bildschirmfüllende Flächen kosten beim Aufbau spürbar Zeit. Für Blätter ist `sheet` gedacht, nicht für ganze Seiten.

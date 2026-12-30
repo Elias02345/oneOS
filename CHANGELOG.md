@@ -13,9 +13,9 @@ Icons:
 
 Oberfläche:
 
-- Liquid Glass in der ganzen App. Knöpfe schwellen unter dem Finger an, leuchten und federn nach
+- Liquid Glass in der ganzen App. Knöpfe schwellen unter dem Finger an, wölben sich und federn nach
 - Tab-Leiste, Umschalter, Schalter und Regler haben einen Tropfen, der sich ziehen lässt und dabei zur Linse wird
-- Glanzkanten wandern mit, wenn sich das Handy neigt
+- Glas ohne gemalte Ränder und Glanz: Der Rand bricht und spiegelt nur, was wirklich dahinter und daneben liegt
 - Farben des Hintergrundbilds schimmern hinter jeder Ansicht
 
 Gezeichnete Symbole bleiben erhalten, für die neuen Stile ist keine neue Zeichnung nötig.

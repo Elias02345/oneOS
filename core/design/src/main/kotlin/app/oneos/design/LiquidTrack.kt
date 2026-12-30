@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,25 +38,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * Bewegliches Stück Glas auf einer Spur. In Ruhe ist es eine ruhige Fläche, angefasst oder unterwegs wird es zur
- * klaren Linse und dehnt sich mit dem Tempo.
- */
+/** Bewegliches Stück Glas auf einer Spur. Angefasst oder unterwegs wird es zur klaren Linse und dehnt sich mit dem Tempo. */
 @Stable
 internal class Droplet(
     initial: Float,
@@ -107,7 +104,10 @@ internal fun rememberDroplet(initial: Float, pace: Float = 14f): Droplet {
     return remember(scope, calm) { Droplet(initial, scope, calm, pace) }
 }
 
-/** Zeichnet den Tropfen. [backdrop] ist, was durch ihn zu sehen ist, [rest] seine Farbe in Ruhe. */
+/**
+ * Zeichnet den Tropfen. [backdrop] ist, was durch ihn zu sehen ist, [rest] seine Farbe in Ruhe.
+ * Mit [solidBody] ist er auch in Ruhe ein Glaskörper mit Dicke, sonst eine ruhige Fläche.
+ */
 @Composable
 internal fun Modifier.droplet(
     droplet: Droplet,
@@ -117,27 +117,38 @@ internal fun Modifier.droplet(
     growX: Float,
     growY: Float,
     shadow: Boolean = true,
+    solidBody: Boolean = false,
 ): Modifier {
     val dark = Theme.colors.isDark
     val refractive = LocalGlass.current.mode == GlassMode.REFRACTIVE
-    val light = LocalLight.current
     return drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
+            if (!refractive) return@drawBackdrop
             val lift = droplet.lift
-            // In Ruhe bleibt der Inhalt scharf und unverzerrt, sonst wäre Schrift darunter schwer zu lesen.
-            if (refractive && lift > 0.02f) lens(10.dp.toPx() * lift, 13.dp.toPx() * lift, depthEffect = true, chromaticAberration = true)
+            // In Ruhe bricht nur der Rand und nur so weit, dass er die Einträge nicht spiegelt.
+            optics(
+                bevel = lerp(if (solidBody) 11f else 0f, 18f, lift).dp,
+                depth = lerp(if (solidBody) 6f else 0f, 26f, lift).dp,
+                zoom = 1f + 0.10f * lift,
+            )
         },
-        highlight = { Highlight.Default.copy(alpha = 0.25f + 0.75f * droplet.lift, style = light.style()) },
+        highlight = null,
         shadow = {
             if (!shadow) null else {
-                Shadow(radius = 6.dp + 8.dp * droplet.lift, offset = DpOffset(0.dp, 2.dp), color = Color.Black.copy(alpha = if (dark) 0.30f else 0.15f))
+                val lift = droplet.lift
+                Shadow(
+                    radius = 6.dp + 8.dp * lift,
+                    offset = DpOffset(0.dp, 2.dp + 3.dp * lift),
+                    color = Color.Black.copy(alpha = if (dark) 0.42f else 0.20f + 0.10f * lift),
+                )
             }
         },
-        innerShadow = { InnerShadow(radius = 4.dp, offset = DpOffset(0.dp, 1.dp), color = Color.Black.copy(alpha = 0.16f * droplet.lift)) },
         layerBlock = { with(droplet) { deform(growX, growY) } },
-        onDrawSurface = { drawRect(rest, alpha = 1f - 0.92f * droplet.lift.coerceIn(0f, 1f)) },
+        onDrawSurface = {
+            drawRect(rest, alpha = 1f - 0.92f * droplet.lift.coerceIn(0f, 1f))
+        },
     )
 }
 
@@ -161,8 +172,8 @@ internal fun LiquidTrack(
     base: Backdrop,
     growX: Float,
     growY: Float,
-    /** Der Tropfen liegt sichtbar auf der Spur und wirft auch in Ruhe Schatten. */
-    raised: Boolean,
+    /** Der Tropfen ist auch in Ruhe ein Glaskörper, nicht nur eine Markierung. */
+    solidBody: Boolean = false,
     track: @Composable BoxScope.() -> Unit,
     item: @Composable (index: Int, active: Boolean) -> Unit,
 ) {
@@ -174,7 +185,9 @@ internal fun LiquidTrack(
     val chosen = rememberLayerBackdrop()
     // Angehoben verliert der Tropfen seine Farbe und wird zur klaren Linse.
     val fill = rememberCanvasBackdrop { drawRect(dropletColor, alpha = 1f - 0.72f * droplet.lift.coerceIn(0f, 1f)) }
-    val scene = rememberCombinedBackdrop(base, fill, chosen)
+    // Die Seite gehört dazu: Ihre Farben spiegeln sich im Rand des Tropfens, auch wenn er über die Spur hinausragt.
+    val page = LocalGlass.current.backdrop ?: emptyBackdrop()
+    val scene = rememberCombinedBackdrop(page, base, fill, chosen)
 
     BoxWithConstraints(
         modifier.pointerInput(count, droplet) {
@@ -210,7 +223,13 @@ internal fun LiquidTrack(
         track()
         val cell = (maxWidth - inset * 2) / count
         Box(Modifier.fillMaxSize().alpha(0f).layerBackdrop(chosen).padding(inset).clearAndSetSemantics {}) {
-            Row(Modifier.fillMaxSize()) { repeat(count) { Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { item(it, true) } } }
+            Row(Modifier.fillMaxSize()) {
+                repeat(count) { index ->
+                    // Entfernte Einträge blenden aus, sonst spiegelte sich ihre zweite Fassung im Rand.
+                    val near = Modifier.graphicsLayer { alpha = ((1f - abs(index - droplet.position)) * 2.5f).coerceIn(0f, 1f) }
+                    Box(Modifier.weight(1f).fillMaxHeight().then(near), Alignment.Center) { item(index, true) }
+                }
+            }
         }
         Row(Modifier.fillMaxSize().padding(inset).selectableGroup(), Arrangement.Start) {
             repeat(count) { index ->
@@ -229,7 +248,7 @@ internal fun LiquidTrack(
                 .offset { IntOffset((cell.toPx() * droplet.position).roundToInt(), 0) }
                 .width(cell)
                 .fillMaxHeight()
-                .droplet(droplet, scene, dropletShape, Color.Transparent, growX, growY, shadow = raised),
+                .droplet(droplet, scene, dropletShape, Color.Transparent, growX, growY, solidBody = solidBody),
         )
     }
 }

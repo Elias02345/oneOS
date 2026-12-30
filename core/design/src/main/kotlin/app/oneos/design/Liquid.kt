@@ -7,15 +7,11 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -28,17 +24,14 @@ import kotlin.math.max
 import kotlin.math.tanh
 
 /**
- * Verhalten einer Glasfläche unter dem Finger. Sie schwillt an, folgt ihm zäh, leuchtet an der berührten
- * Stelle und schwingt danach zurück. Alle Werte werden nur beim Zeichnen gelesen, es wird nichts neu aufgebaut.
+ * Verhalten einer Glasfläche unter dem Finger. Sie schwillt an, wölbt sich stärker, folgt ihm zäh
+ * und schwingt danach zurück. Alle Werte werden nur beim Zeichnen gelesen, es wird nichts neu aufgebaut.
  */
 @Stable
 class Liquid internal constructor(private val scope: CoroutineScope, private val calm: Boolean, appear: Boolean) {
     private val press = Animatable(0f)
     private val pull = Animatable(Offset.Zero, Offset.VectorConverter)
     private val birth = Animatable(if (appear && !calm) 0f else 1f)
-
-    /** Letzte Berührung innerhalb der Fläche. */
-    private var touch by mutableStateOf(Offset.Zero)
 
     /** 0 in Ruhe, 1 unter dem Finger. */
     val activity: Float get() = press.value
@@ -48,13 +41,11 @@ class Liquid internal constructor(private val scope: CoroutineScope, private val
 
     internal suspend fun appear() = birth.animateTo(1f, Motion.liquid())
 
-    internal fun down(position: Offset) {
-        touch = position
+    internal fun down() {
         scope.launch { press.animateTo(1f, Motion.swell()) }
     }
 
     internal fun move(position: Offset, start: Offset) {
-        touch = position
         if (!calm) scope.launch { pull.animateTo(position - start, Motion.follow()) }
     }
 
@@ -82,22 +73,10 @@ class Liquid internal constructor(private val scope: CoroutineScope, private val
         scaleY = entering * (1f + swell * narrow / size.height.coerceAtLeast(1f) + (abs(y) - abs(x) * 0.6f) * stretch)
     }
 
-    /** Licht sammelt sich unter dem Finger und läuft weich aus. */
-    internal fun DrawScope.glow(strength: Float) {
-        val amount = press.value.coerceIn(0f, 1f) * strength
-        if (amount < 0.01f) return
-        val center = Offset(touch.x.coerceIn(0f, size.width), touch.y.coerceIn(0f, size.height))
-        drawRect(Color.White, alpha = amount * 0.22f, blendMode = BlendMode.Plus)
-        drawRect(
-            Brush.radialGradient(
-                0f to Color.White.copy(alpha = 0.55f * amount),
-                0.4f to Color.White.copy(alpha = 0.20f * amount),
-                1f to Color.Transparent,
-                center = center,
-                radius = (size.minDimension * 1.5f).coerceAtLeast(1f),
-            ),
-            blendMode = BlendMode.Plus,
-        )
+    /** Antwort deckender Flächen, die nichts brechen können. */
+    internal fun DrawScope.brighten() {
+        val amount = press.value.coerceIn(0f, 1f)
+        if (amount > 0.01f) drawRect(Color.White, alpha = amount * 0.12f, blendMode = BlendMode.Plus)
     }
 }
 
@@ -115,7 +94,7 @@ fun rememberLiquid(appear: Boolean = false): Liquid {
 fun Modifier.liquidTouch(liquid: Liquid, enabled: Boolean = true): Modifier = if (!enabled) this else pointerInput(liquid) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        liquid.down(down.position)
+        liquid.down()
         try {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Final)

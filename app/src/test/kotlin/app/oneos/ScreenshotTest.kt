@@ -3,6 +3,7 @@ package app.oneos
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.oneos.data.AppSettings
 import app.oneos.data.BatchEntity
@@ -320,6 +322,15 @@ class ScreenshotTest(private val dark: Boolean) {
             moveBy(Offset(30.dp.toPx(), 0f))
         }
     }) { WithTabs(0) { SetScreen(set(20), SetActions()) } }
+
+    /** Icons laufen unter der Leiste durch: Ihre Farben zerfließen am Rand, die Beschriftung bleibt lesbar. */
+    @Test
+    fun leisteUeberIcons() = capture("37-leiste-ueber-icons", prepare = {
+        onRoot().performTouchInput { swipe(Offset(width / 2f, height * 0.7f), Offset(width / 2f, height * 0.7f - 44.dp.toPx()), 600) }
+    }) {
+        val many = remember { SampleApps.icons(20).let { icons -> icons + icons.map { it.copy(id = it.id + "2") } } }
+        WithTabs(1) { SetScreen(set(20).copy(icons = many), SetActions()) }
+    }
 
     @Test
     fun stilPrompt() = capture("32-stil-prompt") {
