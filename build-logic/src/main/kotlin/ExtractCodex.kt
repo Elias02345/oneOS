@@ -19,12 +19,16 @@ import java.security.MessageDigest
 import java.util.Base64
 import javax.inject.Inject
 
-/** Holt die Programme der Codex CLI aus den offiziellen npm-Paketen und legt sie als native Bibliotheken ab. */
+/**
+ * Holt die Programme der Codex CLI aus dem offiziellen npm-Paket und legt sie als native Bibliotheken ab.
+ *
+ * Es gibt sie nur für ARM mit 64 Bit. Die Fassung für x86 nutzt Systemaufrufe, die Android Apps verbietet.
+ */
 @DisableCachingByDefault(because = "Entpacken ist schneller als ein Cache mit Hunderten Megabyte")
 abstract class ExtractCodex : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val archives: ConfigurableFileCollection
+    abstract val archive: ConfigurableFileCollection
 
     @get:Input
     abstract val version: Property<String>
@@ -47,29 +51,27 @@ abstract class ExtractCodex : DefaultTask() {
     fun extract() {
         files.delete { delete(output) }
         output.get().asFile.mkdirs()
-        archives.forEach { archive ->
-            val (platform, abi) = PLATFORMS.entries.first { archive.name.contains(it.key) }
-            verify(archive, checksum(platform))
-            files.copy {
-                from(packages.tarTree(packages.gzip(archive))) {
-                    include("package/vendor/*/bin/codex", "package/vendor/*/bin/codex-code-mode-host")
-                    eachFile { path = "$abi/${PROGRAMS.getValue(name)}" }
-                    includeEmptyDirs = false
-                }
-                into(output)
+        val file = archive.singleOrNull() ?: return
+        verify(file)
+        files.copy {
+            from(packages.tarTree(packages.gzip(file))) {
+                include("package/vendor/*/bin/codex", "package/vendor/*/bin/codex-code-mode-host")
+                eachFile { path = "arm64-v8a/${PROGRAMS.getValue(name)}" }
+                includeEmptyDirs = false
             }
+            into(output)
         }
     }
 
-    private fun checksum(platform: String): String {
-        val entry = Regex("${Regex.escape("codex-${version.get()}-$platform.tgz")}\",\\s+\"integrity\": \"sha512-([^\"]+)")
+    private fun checksum(): String {
+        val entry = Regex("${Regex.escape("codex-${version.get()}-$PLATFORM.tgz")}\",\\s+\"integrity\": \"sha512-([^\"]+)")
         return entry.find(lockFile.get().asFile.readText())?.groupValues?.get(1)
-            ?: throw GradleException("bridge/package-lock.json enthält Codex ${version.get()} für $platform nicht")
+            ?: throw GradleException("bridge/package-lock.json enthält Codex ${version.get()} für $PLATFORM nicht")
     }
 
-    private fun verify(archive: File, expected: String) {
+    private fun verify(file: File) {
         val digest = MessageDigest.getInstance("SHA-512")
-        archive.inputStream().use { input ->
+        file.inputStream().use { input ->
             val buffer = ByteArray(1 shl 16)
             while (true) {
                 val count = input.read(buffer)
@@ -77,14 +79,13 @@ abstract class ExtractCodex : DefaultTask() {
                 digest.update(buffer, 0, count)
             }
         }
-        if (Base64.getEncoder().encodeToString(digest.digest()) != expected) {
-            throw GradleException("Die Prüfsumme von ${archive.name} passt nicht")
+        if (Base64.getEncoder().encodeToString(digest.digest()) != checksum()) {
+            throw GradleException("Die Prüfsumme von ${file.name} passt nicht")
         }
     }
 
     companion object {
-        /** npm-Plattform und zugehörige Android-Architektur. */
-        val PLATFORMS = mapOf("linux-arm64" to "arm64-v8a", "linux-x64" to "x86_64")
+        const val PLATFORM = "linux-arm64"
 
         private val PROGRAMS = mapOf("codex" to "libcodex.so", "codex-code-mode-host" to "libcodex_host.so")
     }

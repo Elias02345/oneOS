@@ -58,11 +58,11 @@ cd bridge && npm test                            # Codex-Bridge
 
 - `CodexClient` bedient die Original-CLI als App-Server über Ein- und Ausgabe. Anmeldung und Bildauftrag laufen ausschließlich über sie, die App spricht nie selbst mit den Servern hinter ChatGPT.
 - `:app` holt die Programme mit `extractCodex` aus den npm-Paketen und prüft sie gegen `bridge/package-lock.json`. Die Version in `libs.versions.toml` und in `bridge/package.json` muss gleich sein.
-- `oneos.codexAbis` bestimmt die Prozessoren. Leer gelassen baut die App schneller und ohne ChatGPT, im Emulator braucht es `-Poneos.codexAbis=x86_64`.
+- `-Poneos.codex=false` lässt Codex weg und baut schneller. Codex läuft nur auf ARM: Die x86-Fassung nutzt Systemaufrufe, die Android Apps verbietet.
 - Android führt Programme nur aus dem Ordner der nativen Bibliotheken aus, daher die Namen `libcodex.so` und `libcodex_host.so` und `useLegacyPackaging`.
 - Die CLI findet auf Android weder Nameserver noch Zertifikate. `LoopbackProxy` und `BundledCodex` stellen beides.
 - `auth.json` liegt nur im Klartext, solange die CLI läuft. Danach bleibt die Fassung im `SecretStore`.
-- `FakeOpenAi` stellt die Server nach. `CodexTest` startet damit das echte Programm im Emulator, `CodexClientTest` auf dem Rechner, wenn `CODEX_BIN` auf den Ordner der Programme zeigt.
+- `FakeOpenAi` stellt die Server nach. `CodexTest` startet damit das echte Programm auf ARM-Android (CI-Job „Codex auf ARM“), `CodexClientTest` auf dem Rechner, wenn `CODEX_BIN` auf den Ordner der Programme zeigt.
 
 ## Icon-Pack
 

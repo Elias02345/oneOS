@@ -1,52 +1,48 @@
 name: Probe
-
 on:
   push:
     branches: [claude/focused-ritchie-t7j84b]
-
 permissions:
   contents: read
   actions: read
-
 jobs:
+  wrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          ls $ANDROID_HOME/ndk
+          "$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang" -O2 -Wall .github/scripts/app-filter.c -o app-filter
+      - uses: actions/upload-artifact@v7
+        with: { name: app-filter, path: app-filter, retention-days: 1 }
   arm:
+    needs: wrap
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 15
     env:
       ANDROID_SERIAL: localhost:5555
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
-        with:
-          name: arm-apks
-          path: apks
-          run-id: 52701080073
-          github-token: ${{ github.token }}
+        with: { name: arm-apks, path: apks, run-id: 52701080073, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v7
+        with: { name: app-filter }
       - name: Android starten
         run: |
-          uname -a
-          sudo apt-get update -q
-          sudo apt-get install -y -q adb
-          grep -E 'BINDER|ASHMEM' /boot/config-$(uname -r) || true
-          find /lib/modules/$(uname -r) -name '*binder*' || true
-          apt-cache search linux-modules | grep -E 'extra.*azure' | tail -5 || true
-          sudo modprobe binder_linux devices="binder,hwbinder,vndbinder" || true
-          ls /dev/*binder* || true; grep binder /proc/filesystems || true
+          sudo apt-get update -q > /dev/null; sudo apt-get install -y -q adb > /dev/null
+          sudo modprobe binder_linux
           docker run -d --name android --privileged -p 5555:5555 redroid/redroid:15.0.0_64only-latest androidboot.redroid_gpu_mode=guest
-          for i in $(seq 1 60); do
-            adb connect localhost:5555 >/dev/null 2>&1 || true
-            [ "$(adb -s localhost:5555 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
-            sleep 3
-          done
-          adb devices
-          adb shell getprop ro.product.cpu.abilist
-          adb shell getprop ro.build.version.release
-      - name: Tests
-        run: |
-          find apks -name '*.apk' -exec ls -l {} +
-          adb install -r -g "$(find apks -name app-debug.apk)"
-          adb install -r -g "$(find apks -name app-debug-androidTest.apk)"
-          adb shell am instrument -w -r -e class app.oneos.CodexTest app.oneos.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
-          adb shell 'grep Seccomp /proc/$(pidof com.android.systemui)/status' || true
-      - if: ${{ !cancelled() }}
-        run: docker logs android | tail -50 || true; sudo dmesg | tail -30 || true
+          for i in $(seq 1 60); do adb connect $ANDROID_SERIAL > /dev/null || true; [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+      - run: |
+          adb install -g apks/debug/app-debug.apk
+          adb install -g apks/androidTest/debug/app-debug-androidTest.apk
+          adb push app-filter /data/local/tmp/app-filter
+          adb shell chmod 755 /data/local/tmp/app-filter
+          echo "FILTER1 $(adb shell '/data/local/tmp/app-filter /system/bin/grep Seccomp /proc/self/status' | tr '\r\n' '  ')"
+          D=$(adb shell pm path app.oneos | tr -d '\r' | sed 's/package://;s/base.apk//')
+          echo "FILTER2 $(adb shell "/data/local/tmp/app-filter ${D}lib/arm64/libcodex.so --version; echo rc \$?" | tr '\r\n' '  ')"
+          echo "FILTER3 $(adb shell "/data/local/tmp/app-filter /system/bin/getenforce; echo rc \$?" 2>&1 | tr '\r\n' '  ')"
+          adb shell setprop wrap.app.oneos /data/local/tmp/app-filter
+          (sleep 6; for i in 1 2 3 4 5 6; do for p in $(adb shell pidof app.oneos libcodex.so); do echo "PROC $p $(adb shell "cat /proc/$p/comm; grep Seccomp: /proc/$p/status" | tr '\r\n' '  ')"; done; sleep 2; done) &
+          adb shell am instrument -w -e class app.oneos.CodexTest app.oneos.test/androidx.test.runner.AndroidJUnitRunner
+          wait
+          adb logcat -d | grep -iE 'seccomp|SIGSYS|wrap' | tail -20

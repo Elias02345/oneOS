@@ -59,7 +59,7 @@ android {
 val codex = configurations.create("codex") { isTransitive = false }
 
 val extractCodex = tasks.register<ExtractCodex>("extractCodex") {
-    archives.from(codex)
+    archive.from(codex)
     version = libs.versions.codex
     lockFile = rootProject.layout.projectDirectory.file("bridge/package-lock.json")
 }
@@ -80,9 +80,8 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    val codexAbis = providers.gradleProperty("oneos.codexAbis").get().split(',').map(String::trim)
-    ExtractCodex.PLATFORMS.filterValues { it in codexAbis }.keys.forEach { platform ->
-        codex("npm.openai:codex:${libs.versions.codex.get()}-$platform@tgz")
+    if (providers.gradleProperty("oneos.codex").get().toBoolean()) {
+        codex("npm.openai:codex:${libs.versions.codex.get()}-${ExtractCodex.PLATFORM}@tgz")
     }
 
     implementation(project(":core:data"))
