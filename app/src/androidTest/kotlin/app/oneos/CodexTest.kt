@@ -46,6 +46,8 @@ class CodexTest {
     @Test
     fun signsInWithCodeAndDrawsThroughBundledCodex() = runBlocking {
         assertThat(runtime.isAvailable).isTrue()
+        // Ohne den Aufruf-Filter für Apps wäre das Ergebnis nichts wert.
+        assertThat(File("/proc/self/status").readLines()).contains("Seccomp:\t2")
         val client = CodexClient(runtime, accounts, scope, "test", server::proxy, idleMillis = 300)
         var shown: DeviceCode? = null
         client.signIn { code ->

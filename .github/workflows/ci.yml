@@ -32,12 +32,17 @@ jobs:
       - name: Build
         if: ${{ !cancelled() }}
         run: ./gradlew assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Dateien für den ARM-Test sammeln
+        run: |
+          mkdir arm
+          cp app/build/outputs/apk/debug/app-debug.apk arm/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk arm/test.apk
+          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang \
+            -O2 -Wall -Werror .github/scripts/app-filter.c -o arm/app-filter
       - uses: actions/upload-artifact@v7
         with:
-          name: arm-apks
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          name: arm
+          path: arm/
           retention-days: 1
           compression-level: 0
       - uses: actions/upload-artifact@v7
@@ -91,7 +96,7 @@ jobs:
             e2e/build/outputs/connected_android_test_additional_output/
           retention-days: 7
 
-  # Codex läuft nur auf ARM. Dort gibt es keinen Emulator, aber Android im Container mit echtem Aufruf-Filter.
+  # Codex läuft nur auf ARM. Dort gibt es keinen Emulator, aber Android im Container.
   codex:
     name: Codex auf ARM
     needs: build
@@ -102,8 +107,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: arm-apks
-          path: apks
+          name: arm
+          path: arm
       - name: Android starten
         run: |
           sudo apt-get update -q
@@ -117,10 +122,17 @@ jobs:
           done
       - name: Anmelden und zeichnen
         run: |
-          adb install -g apks/debug/app-debug.apk
-          adb install -g apks/androidTest/debug/app-debug-androidTest.apk
+          adb install -g arm/app.apk
+          adb install -g arm/test.apk
+          # Im Container fehlt der Aufruf-Filter für Apps, hier kommt er wieder dazu.
+          adb push arm/app-filter /data/local/tmp/app-filter
+          adb shell chmod 755 /data/local/tmp/app-filter
+          adb shell setprop wrap.app.oneos /data/local/tmp/app-filter
           adb shell am instrument -w -e class app.oneos.CodexTest app.oneos.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
           grep -q 'OK (1 test)' result.txt
+      - name: Ursachen
+        if: failure()
+        run: adb logcat -d | grep -iE 'seccomp|SIGSYS|codex|TestRunner' | tail -60
 
   bridge:
     name: Codex-Bridge
