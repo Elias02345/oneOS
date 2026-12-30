@@ -80,6 +80,7 @@ cd bridge && npm test                            # Codex-Bridge
 - `GlassStage` trennt Inhalt und schwebende Ebene. In `overlay` bricht Glas den Inhalt darunter. Bedienelemente im Inhalt sind ebenfalls aus Glas, brechen aber nur ihre eigene Spur.
 - `GlassOptics.kt` rechnet Brechung, Spiegelung und Glasfarbe in einem Shader. Licht wird nie gemalt: keine Kanten, kein Glanz, kein Leuchten auf dem Glas.
 - Der Tropfen bricht auch Schrift und Icons seiner Spur. Sie liegen als zweite Fassung unter ihm, nie in ihm. Die Linse läuft nur, solange `Droplet.awake` gilt.
+- `fusedGlass` verschmilzt zwei Glaskörper mit einem Hals. `Sheet` nutzt es nahe am Knopf, neue Flächen, die sich teilen oder vereinen, ebenso.
 - `Origins` merkt sich das zuletzt berührte Element. `Sheet` und `PageMotion` wachsen daraus und kehren dorthin zurück. Neue antippbare Flächen brauchen deshalb `liquidTouch` oder `liquidPress`, neue Seiten ein `hero()` am Element, das schon vorher zu sehen war.
 - Wartet die App auf etwas, muss man es sehen: `molten` für Bilder in Arbeit, `Vessel` und `LiquidBar` für Fortschritt, `WorkingDrop` für alles andere.
 - `Liquid` lässt eine Fläche auf Berührung reagieren, `LiquidTrack` und `Droplet` tragen Tab-Leiste, Umschalter, Schalter und Regler, `LiquidSwap` tauscht schwebendes Glas aus. Neue Bedienelemente nutzen diese Bausteine statt eigener Animationen.

@@ -144,6 +144,8 @@ fun Modifier.glass(
     elevated: Boolean = true,
     /** Nimmt das fertige Glas auf, damit ein Tropfen darauf es noch einmal brechen kann. */
     export: LayerBackdrop? = null,
+    /** Anteil der Unschärfe. Entstehendes Glas ist noch klar und wird erst mit der Größe trüb. */
+    haze: () -> Float = { 1f },
     layer: (GraphicsLayerScope.() -> Unit)? = null,
 ): Modifier = composed {
     val colors = Theme.colors
@@ -161,17 +163,7 @@ fun Modifier.glass(
     }
     val dense = weight.density + (1f - weight.density) * environment.tint
     val refractive = environment.mode == GlassMode.REFRACTIVE && environment.backdrop != null
-    val tone = GlassTone(
-        transmit = if (colors.isDark) lerp(1f, 0.12f, dense * dense) else lerp(0.86f, 0.10f, dense),
-        shade = if (colors.isDark) 1.3f else 0f,
-        body = colors.glassTinted.copy(alpha = 1f),
-        // Helles Glas hellt auf, ohne die Farben dahinter zu bleichen. Unter langem Text bleibt es ruhiger.
-        chroma = if (colors.isDark) 0f else if (weight == GlassWeight.SHEET) 0.25f else 0.6f,
-        saturation = if (colors.isDark) 1.4f else 1.15f,
-        tint = if (tinted) tint.copy(alpha = tint.alpha * 0.82f) else Color.Transparent,
-        mirror = if (tinted) 0f else if (weight == GlassWeight.SHEET) 0.12f else 1f,
-        backing = if (environment.overWallpaper) Backing.ABSORB else Backing.OPAQUE,
-    )
+    val tone = glassTone(weight, environment, colors, tint)
     val fill = when {
         !tinted -> lerp(colors.glassClear, colors.glassTinted, dense)
         // Über Inhalten schimmert es durch die Farbe, auf ruhigem Grund bleibt sie satt.
@@ -186,7 +178,8 @@ fun Modifier.glass(
             if (refractive) {
                 // Unter dem Finger wölbt sich das Glas stärker und bricht deshalb mehr.
                 val curve = (liquid?.presence ?: 1f).coerceAtLeast(0f) * (1f + 0.45f * (liquid?.activity ?: 0f))
-                optics(weight.bevel, weight.depth * curve, tone, zoom = 1f + 0.03f * (liquid?.activity ?: 0f)) { blur(weight.blur.toPx()) }
+                val own = haze()
+                optics(weight.bevel, weight.depth * curve, if (own < 1f) glassTone(weight, environment, colors, tint, own) else tone, zoom = 1f + 0.03f * (liquid?.activity ?: 0f)) { blur(weight.blur.toPx() * own) }
             } else {
                 vibrancy()
                 blur((weight.blur * 2f).toPx())
@@ -208,6 +201,48 @@ fun Modifier.glass(
         },
     ).clip(shape)
 }
+
+/** Farbe und Dichte für [weight] nach den Vorgaben des Nutzers. */
+internal fun glassTone(weight: GlassWeight, environment: GlassEnvironment, colors: Colors, tint: Color = Color.Unspecified, body: Float = 1f): GlassTone {
+    val tinted = tint != Color.Unspecified
+    // [body] ist 0 bei Glas, das gerade erst entsteht: Es ist fast unsichtbar und gewinnt mit der Größe an Dichte.
+    val dense = (weight.density + (1f - weight.density) * environment.tint) * lerp(0.35f, 1f, body)
+    return GlassTone(
+        transmit = if (colors.isDark) lerp(1f, 0.12f, dense * dense) else lerp(0.86f, 0.10f, dense),
+        shade = if (colors.isDark) 1.3f else 0f,
+        body = colors.glassTinted.copy(alpha = 1f),
+        // Helles Glas hellt auf, ohne die Farben dahinter zu bleichen. Unter langem Text bleibt es ruhiger.
+        chroma = if (colors.isDark) 0f else if (weight == GlassWeight.SHEET) 0.25f else 0.6f,
+        saturation = if (colors.isDark) 1.4f else 1.15f,
+        tint = if (tinted) tint.copy(alpha = tint.alpha * 0.82f) else Color.Transparent,
+        mirror = if (tinted) 0f else if (weight == GlassWeight.SHEET) 0.12f else 1f,
+        backing = if (environment.overWallpaper) Backing.ABSORB else Backing.OPAQUE,
+    )
+}
+
+/**
+ * Zwei Glaskörper, die ineinanderfließen, etwa ein Feld und der Knopf, zu dem es zurückkehrt. Beide Lagen gelten innerhalb des
+ * Elements. Nur mit Laufzeit-Shader, sonst bleibt es leer.
+ */
+internal fun Modifier.fusedGlass(weight: GlassWeight, fuse: () -> Dp, haze: () -> Float, bodies: () -> Pair<Blob, Blob>): Modifier = composed {
+    val colors = Theme.colors
+    val environment = LocalGlass.current
+    val backdrop = environment.backdrop
+    if (environment.mode != GlassMode.REFRACTIVE || backdrop == null) return@composed this
+    drawBackdrop(
+        backdrop = backdrop,
+        shape = { RectangleGlass },
+        effects = {
+            val (first, second) = bodies()
+            val own = haze()
+            fusion(first, second, fuse().toPx(), weight.bevel, weight.depth, glassTone(weight, environment, colors, body = own)) { blur(weight.blur.toPx() * own) }
+        },
+        highlight = null,
+        shadow = null,
+    )
+}
+
+private val RectangleGlass = RoundedCornerShape(0)
 
 private fun Modifier.solidGlass(shape: CornerBasedShape, colors: Colors, tint: Color, elevated: Boolean, liquid: Liquid?): Modifier {
     val tinted = tint != Color.Unspecified

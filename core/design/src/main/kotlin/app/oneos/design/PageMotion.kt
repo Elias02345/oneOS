@@ -173,7 +173,7 @@ private fun GraphicsLayerScope.grow(source: Rect, corner: Float, hero: Rect?, t:
 }
 
 /** Ausschnitt an beliebiger Stelle des Elements. */
-private data class WindowShape(private val area: Rect, private val radius: Float) : Shape {
+internal data class WindowShape(private val area: Rect, private val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(area, CornerRadius(radius.coerceIn(0f, area.minDimension / 2))))
 }

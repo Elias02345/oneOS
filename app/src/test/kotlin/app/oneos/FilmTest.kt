@@ -101,9 +101,9 @@ class FilmTest(private val dark: Boolean) {
             down(center)
             up()
         }
-        film("80-blatt", 32, 96, 176, 272, 700)
+        film("80-blatt", 32, 64, 96, 128, 160, 200, 260, 700)
         compose.runOnUiThread { open = false }
-        film("81-blatt-zurueck", 96, 192, 700)
+        film("81-blatt-zurueck", 48, 96, 144, 192, 224, 256, 304, 700)
     }
 
     @Test
