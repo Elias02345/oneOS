@@ -18,12 +18,22 @@ Nötig ist Android 12 oder neuer. Zum Anwenden der Icons braucht ein Galaxy das 
 
 ## So funktioniert es
 
-1. **Anbieter wählen.** OpenAI-API mit eigenem Schlüssel, die [Codex-Bridge](bridge/README.md) auf dem eigenen Heimserver oder der Offline-Test ohne KI.
+1. **Anbieter wählen.** Einer von vieren:
+
+   | Anbieter | Zugang | Bildmodell |
+   | --- | --- | --- |
+   | ChatGPT | Anmeldung mit Code im Browser, zählt zum Codex-Kontingent des Tarifs | `gpt-image-2`, von Codex festgelegt |
+   | OpenAI-API | Eigener Schlüssel, Abrechnung pro Bild | `gpt-image-2.6-flare` oder `gpt-image-2.6-sunburst` |
+   | [Codex-Bridge](bridge/README.md) | Eigener Heimserver mit angemeldetem Codex | wie ChatGPT |
+   | Offline-Test | Keiner, ohne KI und ohne Netz | |
+
 2. **Stil wählen.** Das Bildmodell zeichnet nur das Symbol. Platte, Glas, Licht und Schatten rechnet die App selbst, deshalb lassen sie sich jederzeit ändern, ohne neu zu zeichnen.
 3. **Proben ansehen.** Drei Icons zeigen, ob der Stil passt. Danach zeichnet der Batch den Rest im Hintergrund, mit Kostenschätzung und Limit.
 4. **Pack bauen.** Die App baut, signiert und installiert das Icon-Pack und zeigt den Weg durch Theme Park.
 
 Icons, App-Namen, Prompts und Referenzbilder gehen an den gewählten Anbieter. Mit dem Offline-Test verlässt nichts das Handy.
+
+Für die Anmeldung mit ChatGPT liegt der App die [Codex CLI](https://github.com/openai/codex) von OpenAI bei. Sie läuft auf dem Handy, aber nur auf 64-Bit-Prozessoren, und macht die App deutlich größer. Die Anmeldung liegt verschlüsselt auf dem Gerät. Unverschlüsselt existiert sie nur im geschützten Speicher der App, solange Codex arbeitet.
 
 ## Entwickeln
 
@@ -48,4 +58,4 @@ Ohne sie signiert der öffentliche Entwicklungs-Keystore aus `signing/`. Ein Wec
 
 ## Lizenzen
 
-Die Schrift Mona Sans steht unter der SIL Open Font License 1.1, der Text liegt in `core/design/src/main/assets/licenses`. Die übrigen Bibliotheken stehen unter der Apache License 2.0.
+Die Schrift Mona Sans steht unter der SIL Open Font License 1.1, der Text liegt in `core/design/src/main/assets/licenses`. Die Codex CLI von OpenAI und die übrigen Bibliotheken stehen unter der Apache License 2.0.

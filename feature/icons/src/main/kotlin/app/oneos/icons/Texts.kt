@@ -61,6 +61,8 @@ val GenerationProblem.text: ProblemText
         GenerationProblem.QUOTA_EXHAUSTED -> ProblemText(R.string.problem_quota, R.string.problem_quota_text, ProblemStep.RESUME)
         GenerationProblem.MODEL_UNAVAILABLE ->
             ProblemText(R.string.problem_model, R.string.problem_model_text, ProblemStep.OPEN_PROVIDER)
+        GenerationProblem.SIGN_IN_REQUIRED ->
+            ProblemText(R.string.problem_sign_in, R.string.problem_sign_in_text, ProblemStep.OPEN_PROVIDER)
         GenerationProblem.BRIDGE_UNREACHABLE ->
             ProblemText(R.string.problem_bridge, R.string.problem_bridge_text, ProblemStep.RESUME)
         GenerationProblem.BRIDGE_LOGIN_REQUIRED ->

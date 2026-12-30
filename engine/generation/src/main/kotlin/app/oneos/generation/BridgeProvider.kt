@@ -1,5 +1,6 @@
 package app.oneos.generation
 
+import app.oneos.generation.codex.CodexProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -51,7 +52,7 @@ class BridgeProvider(
         val order = Order(
             prompt = request.prompt,
             image = encoder.encodeToString(request.original),
-            references = request.references.map(encoder::encodeToString),
+            references = request.references.take(CodexProvider.MAX_REFERENCES).map(encoder::encodeToString),
         )
         val body = json.encodeToString(Order.serializer(), order).toRequestBody(JSON)
         val job = parse(Job.serializer(), text(request("v1/jobs").post(body).build()))

@@ -36,10 +36,12 @@ data class ProviderState(
     val hasOpenAiKey: Boolean,
     val bridgeAddress: String?,
     val check: CheckState,
+    val chatGpt: ChatGptState = ChatGptState(),
 ) {
     /** Der gewählte Anbieter kann sofort arbeiten. */
     val ready: Boolean
         get() = when (settings.provider) {
+            ProviderId.CODEX -> chatGpt.signedIn
             ProviderId.OPENAI -> hasOpenAiKey
             ProviderId.BRIDGE -> bridgeAddress != null
             ProviderId.TEST -> true
@@ -53,12 +55,16 @@ class ProviderViewModel(private val graph: AppGraph) : ViewModel() {
     private val check = MutableStateFlow<CheckState>(CheckState.None)
     private var checking: Job? = null
 
-    val state: StateFlow<ProviderState?> = combine(graph.settings.settings, graph.secrets.revision, check) { settings, _, check ->
+    val state: StateFlow<ProviderState?> = combine(
+        graph.settings.settings, graph.secrets.revision, check, graph.chatGpt.state,
+    ) { settings, _, check, signIn ->
+        val account = graph.providers.codexAccount()
         ProviderState(
             settings = settings,
             hasOpenAiKey = graph.providers.isConfigured(ProviderId.OPENAI),
             bridgeAddress = graph.providers.bridgePairing()?.address,
             check = check,
+            chatGpt = ChatGptState(graph.chatGpt.isAvailable, account != null, account?.email, account?.plan, signIn),
         )
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -97,6 +103,12 @@ class ProviderViewModel(private val graph: AppGraph) : ViewModel() {
     fun pair(pairing: BridgePairing) = store(SecretStore.BRIDGE, Secret(pairing.toUri()))
 
     fun removeBridge() = store(SecretStore.BRIDGE, null)
+
+    fun signIn() = graph.chatGpt.start()
+
+    fun cancelSignIn() = graph.chatGpt.cancel()
+
+    fun signOut() = graph.chatGpt.signOut()
 
     fun check(provider: ProviderId) {
         checking?.cancel()

@@ -21,6 +21,17 @@ dependencyResolutionManagement {
         google()
         maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
+        // Die Codex CLI gibt es nur als npm-Paket.
+        exclusiveContent {
+            forRepository {
+                ivy("https://registry.npmjs.org") {
+                    name = "npm"
+                    patternLayout { artifact("@openai/[module]/-/[module]-[revision].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup("npm.openai") }
+        }
     }
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import app.oneos.data.SignInState
 import app.oneos.design.ChoiceRow
 import app.oneos.design.Divider
 import app.oneos.design.Glyphs
@@ -51,14 +52,31 @@ class ProviderActions(
     val pair: (BridgePairing) -> Unit = {},
     val removeBridge: () -> Unit = {},
     val check: (ProviderId) -> Unit = {},
+    val signIn: () -> Unit = {},
+    val cancelSignIn: () -> Unit = {},
+    /** Kopiert den Code und öffnet die Anmeldeseite im Browser. */
+    val openSignIn: (SignInState.Waiting) -> Unit = {},
+    val signOut: () -> Unit = {},
 )
 
 /** Auswahl und Einrichtung des Anbieters. Dient dem ersten Start und den Einstellungen. */
 @Composable
 fun ProviderSetup(state: ProviderState, actions: ProviderActions, modifier: Modifier = Modifier) {
     val selected = state.settings.provider
+    if (selected == ProviderId.CODEX && state.chatGpt.isSigningIn) {
+        // Jetzt zählt nur der Code, die Auswahl würde ihn aus dem Bild schieben.
+        ChatGptSetup(state.chatGpt, state.check, actions, modifier)
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Section(title = null) {
+            if (state.chatGpt.available) {
+                ChoiceRow(
+                    stringResource(R.string.chatgpt), selected == ProviderId.CODEX, { actions.select(ProviderId.CODEX) },
+                    detail = stringResource(R.string.chatgpt_text), icon = Glyphs.Account,
+                )
+                Divider()
+            }
             ChoiceRow(
                 stringResource(R.string.openai), selected == ProviderId.OPENAI, { actions.select(ProviderId.OPENAI) },
                 detail = stringResource(R.string.openai_text), icon = Glyphs.Key,
@@ -76,6 +94,7 @@ fun ProviderSetup(state: ProviderState, actions: ProviderActions, modifier: Modi
         }
         if (selected != null) DataNotice(selected)
         when (selected) {
+            ProviderId.CODEX -> ChatGptSetup(state.chatGpt, state.check, actions)
             ProviderId.OPENAI -> OpenAiSetup(state, actions)
             ProviderId.BRIDGE -> BridgeSetup(state, actions)
             ProviderId.TEST, null -> Unit
@@ -87,6 +106,7 @@ fun ProviderSetup(state: ProviderState, actions: ProviderActions, modifier: Modi
 @Composable
 private fun DataNotice(provider: ProviderId) {
     val text = when (provider) {
+        ProviderId.CODEX -> R.string.data_chatgpt
         ProviderId.OPENAI -> R.string.data_openai
         ProviderId.BRIDGE -> R.string.data_bridge
         ProviderId.TEST -> R.string.data_test
@@ -132,7 +152,7 @@ private fun OpenAiSetup(state: ProviderState, actions: ProviderActions) {
             )
             Text(stringResource(R.string.key_help), style = Theme.type.caption, color = Theme.colors.inkSoft)
         }
-        CheckResult(state.check, onRetry = { actions.check(ProviderId.OPENAI) })
+        CheckResult(state.check, ProviderId.OPENAI, onRetry = { actions.check(ProviderId.OPENAI) })
         Spacer(Modifier.height(4.dp))
         Text(stringResource(R.string.model), style = Theme.type.label)
         Segmented(
@@ -171,7 +191,7 @@ private fun BridgeSetup(state: ProviderState, actions: ProviderActions) {
                     trailing = { QuietButton(stringResource(R.string.remove), actions.removeBridge, color = Theme.colors.danger) },
                 )
             }
-            CheckResult(state.check, onRetry = { actions.check(ProviderId.BRIDGE) })
+            CheckResult(state.check, ProviderId.BRIDGE, onRetry = { actions.check(ProviderId.BRIDGE) })
             if (state.check == CheckState.None) {
                 SecondaryButton(stringResource(R.string.check), { actions.check(ProviderId.BRIDGE) }, Modifier.fillMaxWidth())
             }
@@ -213,7 +233,7 @@ private fun ManualPairing(onPair: (BridgePairing) -> Unit) {
 }
 
 @Composable
-private fun CheckResult(check: CheckState, onRetry: () -> Unit) {
+internal fun CheckResult(check: CheckState, provider: ProviderId, onRetry: () -> Unit) {
     val live = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     when (check) {
         CheckState.None -> Unit
@@ -225,7 +245,7 @@ private fun CheckResult(check: CheckState, onRetry: () -> Unit) {
         )
         CheckState.Passed -> Notice(stringResource(R.string.check_passed), stringResource(R.string.check_passed_text), live, icon = Glyphs.Check)
         is CheckState.Failed -> {
-            val (title, text) = check.problem.checkText()
+            val (title, text) = check.problem.checkText(provider)
             Notice(
                 stringResource(title),
                 stringResource(text),
@@ -239,10 +259,12 @@ private fun CheckResult(check: CheckState, onRetry: () -> Unit) {
     }
 }
 
-private fun GenerationProblem.checkText(): Pair<Int, Int> = when (this) {
+private fun GenerationProblem.checkText(provider: ProviderId): Pair<Int, Int> = when (this) {
     GenerationProblem.OFFLINE -> R.string.check_offline to R.string.check_offline_text
     GenerationProblem.INVALID_KEY -> R.string.check_key to R.string.check_key_text
-    GenerationProblem.QUOTA_EXHAUSTED -> R.string.check_quota to R.string.check_quota_text
+    GenerationProblem.QUOTA_EXHAUSTED ->
+        if (provider == ProviderId.OPENAI) R.string.check_quota to R.string.check_quota_text else R.string.check_plan to R.string.check_plan_text
+    GenerationProblem.SIGN_IN_REQUIRED -> R.string.check_sign_in to R.string.check_sign_in_text
     GenerationProblem.MODEL_UNAVAILABLE -> R.string.check_model to R.string.check_model_text
     GenerationProblem.BRIDGE_UNREACHABLE, GenerationProblem.TIMEOUT -> R.string.check_bridge to R.string.check_bridge_text
     GenerationProblem.BRIDGE_LOGIN_REQUIRED -> R.string.check_login to R.string.check_login_text

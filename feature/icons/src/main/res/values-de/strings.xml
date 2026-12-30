@@ -63,6 +63,7 @@
     <string name="cost_subscription">Zählt zum Codex-Kontingent deines ChatGPT-Abos.</string>
     <string name="cost_test">Kostenlos und ohne Netzwerk. Die Symbole stammen aus den vorhandenen Icons.</string>
     <string name="cost_samples">Etwa %1$s für die Proben</string>
+    <string name="provider_chatgpt_line">ChatGPT, %1$s</string>
     <string name="provider_openai_line">OpenAI, %1$s</string>
     <string name="provider_bridge">Codex-Bridge</string>
     <string name="provider_test">Offline-Test</string>
@@ -211,13 +212,15 @@
     <string name="problem_offline">Keine Verbindung</string>
     <string name="problem_offline_text">Prüfe WLAN oder mobile Daten und versuch es dann noch einmal.</string>
     <string name="problem_setup">Anbieter nicht eingerichtet</string>
-    <string name="problem_setup_text">Hinterlege zuerst deinen Schlüssel oder kopple die Bridge.</string>
+    <string name="problem_setup_text">Melde dich an, hinterlege einen Schlüssel oder kopple die Bridge.</string>
     <string name="problem_key">Zugang abgelehnt</string>
     <string name="problem_key_text">Der Schlüssel oder das Token wird nicht akzeptiert. Trag ein gültiges ein.</string>
     <string name="problem_quota">Kontingent aufgebraucht</string>
     <string name="problem_quota_text">Lade Guthaben auf oder warte, bis dein Kontingent erneuert ist, und setze dann fort.</string>
     <string name="problem_model">Modell nicht verfügbar</string>
     <string name="problem_model_text">Dein Konto darf dieses Modell nicht nutzen. Wähle das andere oder verifiziere deine Organisation bei OpenAI.</string>
+    <string name="problem_sign_in">Nicht bei ChatGPT angemeldet</string>
+    <string name="problem_sign_in_text">Melde dich beim Anbieter ChatGPT neu an und setze dann fort.</string>
     <string name="problem_bridge">Bridge nicht erreichbar</string>
     <string name="problem_bridge_text">Prüfe, ob der Heimserver läuft und das Handy im selben Netz oder VPN ist.</string>
     <string name="problem_bridge_login">Codex ist nicht angemeldet</string>

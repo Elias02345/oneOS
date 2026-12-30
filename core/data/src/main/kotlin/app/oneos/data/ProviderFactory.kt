@@ -6,12 +6,16 @@ import app.oneos.generation.ImageProvider
 import app.oneos.generation.OpenAiProvider
 import app.oneos.generation.ProviderId
 import app.oneos.generation.TestProvider
+import app.oneos.generation.codex.CodexAccount
+import app.oneos.generation.codex.CodexClient
+import app.oneos.generation.codex.CodexProvider
 
 /** Baut den eingestellten Anbieter mit seinen Zugangsdaten. */
-class ProviderFactory(private val settings: SettingsRepository, private val secrets: SecretStore) {
+class ProviderFactory(private val settings: SettingsRepository, private val secrets: SecretStore, private val codex: CodexClient) {
     suspend fun create(id: ProviderId): ImageProvider {
         val current = settings.current()
         return when (id) {
+            ProviderId.CODEX -> CodexProvider(codex)
             ProviderId.OPENAI -> OpenAiProvider(secrets.read(SecretStore.OPENAI_KEY), current.openAiModel, current.openAiQuality)
             ProviderId.BRIDGE -> BridgeProvider(bridgePairing())
             ProviderId.TEST -> TestProvider(ImageFiles::decode)
@@ -27,7 +31,10 @@ class ProviderFactory(private val settings: SettingsRepository, private val secr
 
     fun bridgePairing(): BridgePairing? = secrets.read(SecretStore.BRIDGE)?.let { BridgePairing.parse(it.reveal()) }
 
+    fun codexAccount(): CodexAccount? = secrets.read(SecretStore.CODEX)?.let(CodexAccount::parse)
+
     fun isConfigured(id: ProviderId): Boolean = when (id) {
+        ProviderId.CODEX -> codexAccount() != null
         ProviderId.OPENAI -> secrets.read(SecretStore.OPENAI_KEY) != null
         ProviderId.BRIDGE -> bridgePairing() != null
         ProviderId.TEST -> true

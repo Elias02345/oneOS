@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.1.0
+
+- Anmeldung mit ChatGPT direkt auf dem Handy: Code kopieren, im Browser bestätigen, fertig. Ohne Schlüssel und ohne Heimserver
+
+Die App bringt dafür die Codex CLI von OpenAI mit und ist deshalb deutlich größer. Codex zeichnet mit `gpt-image-2`. Die Modelle `gpt-image-2.6-flare` und `gpt-image-2.6-sunburst` gibt es über die OpenAI-API mit eigenem Schlüssel.
+
+Voraussetzung ist Android 12, für die Anmeldung mit ChatGPT ein 64-Bit-Prozessor. Zum Installieren die APK auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. Auf Galaxy-Geräten kann dafür der Auto Blocker ausgeschaltet werden müssen.
+
 ## 1.0.0
 
 - Liest alle startbaren Apps und remastert ihre Icons in Glas, einzeln oder als Batch

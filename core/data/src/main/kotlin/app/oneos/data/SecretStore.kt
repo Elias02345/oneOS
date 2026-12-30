@@ -85,6 +85,7 @@ class SecretStore(context: Context) {
     companion object {
         const val OPENAI_KEY = "openai"
         const val BRIDGE = "bridge"
+        const val CODEX = "codex"
         private const val PROVIDER = "AndroidKeyStore"
         private const val ALIAS = "credentials"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

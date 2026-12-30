@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
+import app.oneos.design.R as DesignR
 
 private val Context.graph get() = (applicationContext as GraphOwner).graph
 
@@ -91,7 +92,7 @@ class BatchWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
         val total = progress.jobs.size
         val finished = progress.done + progress.failed
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(DesignR.drawable.ic_notification)
             .setContentTitle(applicationContext.getString(R.string.notification_title))
             .setContentText(applicationContext.getString(R.string.notification_progress, finished, total))
             .setProgress(total, finished, false)
@@ -118,7 +119,7 @@ class BatchWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
         manager.notify(
             RESULT_ID,
             NotificationCompat.Builder(applicationContext, CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification)
+                .setSmallIcon(DesignR.drawable.ic_notification)
                 .setContentTitle(applicationContext.getString(R.string.notification_title))
                 .setContentText(text)
                 .setAutoCancel(true)

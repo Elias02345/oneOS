@@ -63,6 +63,7 @@
     <string name="cost_subscription">Counts towards the Codex usage of your ChatGPT plan.</string>
     <string name="cost_test">Free and offline. Symbols come from the existing icons.</string>
     <string name="cost_samples">About %1$s for the samples</string>
+    <string name="provider_chatgpt_line">ChatGPT, %1$s</string>
     <string name="provider_openai_line">OpenAI, %1$s</string>
     <string name="provider_bridge">Codex bridge</string>
     <string name="provider_test">Offline test</string>
@@ -211,13 +212,15 @@
     <string name="problem_offline">No connection</string>
     <string name="problem_offline_text">Check Wi-Fi or mobile data, then try again.</string>
     <string name="problem_setup">Provider not set up</string>
-    <string name="problem_setup_text">Add your key or connect the bridge first.</string>
+    <string name="problem_setup_text">Sign in, add a key or connect the bridge first.</string>
     <string name="problem_key">Access denied</string>
     <string name="problem_key_text">The key or token is not accepted. Enter a valid one.</string>
     <string name="problem_quota">Quota used up</string>
     <string name="problem_quota_text">Add credit or wait until your plan renews, then continue.</string>
     <string name="problem_model">Model not available</string>
     <string name="problem_model_text">Your account cannot use this model. Choose the other one or verify your organization with OpenAI.</string>
+    <string name="problem_sign_in">Not signed in to ChatGPT</string>
+    <string name="problem_sign_in_text">Sign in again under the ChatGPT provider, then resume.</string>
     <string name="problem_bridge">Bridge not reachable</string>
     <string name="problem_bridge_text">Check that your home server is running and that the phone is on the same network or VPN.</string>
     <string name="problem_bridge_login">Codex is not signed in</string>

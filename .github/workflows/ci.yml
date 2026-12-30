@@ -25,13 +25,26 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - name: Lint
-        run: ./gradlew lintDebug
+        run: ./gradlew lintDebug -Poneos.codex=false
       - name: Unit-Tests und Screenshot-Vergleich
         if: ${{ !cancelled() }}
-        run: ./gradlew test testDebugUnitTest :app:verifyRoborazziDebug --continue
+        run: ./gradlew test testDebugUnitTest :app:verifyRoborazziDebug -Poneos.codex=false --continue
       - name: Build
         if: ${{ !cancelled() }}
-        run: ./gradlew assembleDebug assembleRelease
+        run: ./gradlew assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Dateien für den ARM-Test sammeln
+        run: |
+          mkdir arm
+          cp app/build/outputs/apk/debug/app-debug.apk arm/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk arm/test.apk
+          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang \
+            -O2 -Wall -Werror .github/scripts/app-filter.c -o arm/app-filter
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arm
+          path: arm/
+          retention-days: 1
+          compression-level: 0
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -58,7 +71,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Tests vorab bauen
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :e2e:assembleRelease
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :e2e:assembleRelease -Poneos.codex=false
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -69,7 +82,7 @@ jobs:
           disable-animations: true
           script: |
             sh .github/scripts/prepare-emulator.sh
-            ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest --continue
+            ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest -Poneos.codex=false -Pandroid.testInstrumentationRunnerArguments.notClass=app.oneos.CodexTest --continue
       - name: Ergebnisse zählen
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/device-test-summary.py 7
@@ -82,6 +95,44 @@ jobs:
             e2e/build/reports/androidTests/
             e2e/build/outputs/connected_android_test_additional_output/
           retention-days: 7
+
+  # Codex läuft nur auf ARM. Dort gibt es keinen Emulator, aber Android im Container.
+  codex:
+    name: Codex auf ARM
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      ANDROID_SERIAL: localhost:5555
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: arm
+          path: arm
+      - name: Android starten
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q adb
+          sudo modprobe binder_linux
+          docker run -d --name android --privileged -p 5555:5555 redroid/redroid:15.0.0_64only-latest androidboot.redroid_gpu_mode=guest
+          for attempt in $(seq 1 60); do
+            adb connect "$ANDROID_SERIAL" > /dev/null || true
+            [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
+            sleep 3
+          done
+      - name: Anmelden und zeichnen
+        run: |
+          adb install -g arm/app.apk
+          adb install -g arm/test.apk
+          # Im Container fehlt der Aufruf-Filter für Apps, hier kommt er wieder dazu.
+          adb push arm/app-filter /data/local/tmp/app-filter
+          adb shell chmod 755 /data/local/tmp/app-filter
+          adb shell setprop wrap.app.oneos /data/local/tmp/app-filter
+          adb shell am instrument -w -e class app.oneos.CodexTest app.oneos.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
+          grep -q 'OK (1 test)' result.txt
+      - name: Ursachen
+        if: failure()
+        run: adb logcat -d | grep -iE 'seccomp|SIGSYS|codex|TestRunner' | tail -60
 
   bridge:
     name: Codex-Bridge

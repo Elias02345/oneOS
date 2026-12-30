@@ -52,7 +52,7 @@ interface ImageProvider {
     suspend fun check()
 }
 
-enum class ProviderId { OPENAI, BRIDGE, TEST }
+enum class ProviderId { CODEX, OPENAI, BRIDGE, TEST }
 
 /** Ursachen, zu denen die Oberfläche einen nächsten Schritt nennen kann. */
 enum class GenerationProblem(
@@ -66,6 +66,7 @@ enum class GenerationProblem(
     INVALID_KEY(stopsBatch = true),
     QUOTA_EXHAUSTED(stopsBatch = true),
     MODEL_UNAVAILABLE(stopsBatch = true),
+    SIGN_IN_REQUIRED(stopsBatch = true),
     BRIDGE_UNREACHABLE(stopsBatch = true),
     BRIDGE_LOGIN_REQUIRED(stopsBatch = true),
     BRIDGE_UNTRUSTED(stopsBatch = true),
