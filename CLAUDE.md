@@ -85,6 +85,10 @@ cd bridge && npm test                            # Codex-Bridge
 - Jede neue Ansicht bekommt Screenshots in Hell und Dunkel. Ein grüner Vergleich ersetzt nicht das Ansehen.
 - Die Oberfläche behauptet nie, Icons seien angewendet. Die App kann das nicht wissen.
 
+## Skill
+
+`.claude/skills/liquid-glass` trägt das Glas dieser App in andere Projekte. Ändern sich `Glass`, `Liquid`, `LiquidTrack` oder `Motion` in `:core:design`, gehören die Fassungen unter `assets/compose` nachgezogen.
+
 ## Konventionen
 
 - Versionen stehen ausschließlich in `gradle/libs.versions.toml`.
