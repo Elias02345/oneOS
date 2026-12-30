@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.3.1
+
+- Felder und Blätter lösen sich als klares Glas wie ein Tropfen vom Knopf, der Inhalt taucht aus der Unschärfe auf. Beim Schließen verschmelzen Tropfen und Knopf wieder
+
 ## 1.3.0
 
 Bewegung:

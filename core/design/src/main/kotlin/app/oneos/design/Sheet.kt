@@ -1,5 +1,9 @@
 package app.oneos.design
 
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.os.Build
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -38,33 +42,36 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 private val SheetRadius = 34.dp
 
@@ -92,7 +99,8 @@ fun BoxScope.Sheet(
 ) {
     var present by remember { mutableStateOf(visible) }
     val origins = LocalOrigins.current
-    val morph = remember { SheetMorph() }
+    val refractive = LocalGlass.current.let { it.mode == GlassMode.REFRACTIVE && it.backdrop != null }
+    val morph = remember(refractive) { SheetMorph(refractive) }
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
     val calm = reducedMotion
@@ -130,6 +138,8 @@ fun BoxScope.Sheet(
     // Fängt das Tippen daneben ab. Bewusst ohne Abdunklung, das Glas trennt sich durch Brechung und Schatten.
     Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = visible, onClick = dismiss).clearAndSetSemantics {})
 
+    val density = LocalDensity.current
+    val shader = remember { if (refractive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(BEND) else null }
     val shape = remember(morph) { RoundedCornerShape(morph.corner) }
     val top = morph.fromTop
     Layout(
@@ -139,10 +149,13 @@ fun BoxScope.Sheet(
             .padding(8.dp)
             .onPlaced { morph.stage(it.positionInWindow()) },
         content = {
-            Box(Modifier.graphicsLayer { alpha = morph.solidity }.glass(shape, GlassWeight.PANEL))
+            Box(Modifier.graphicsLayer { alpha = morph.solidity }.glass(shape, GlassWeight.PANEL, haze = morph::haze))
+            Box(
+                Modifier.graphicsLayer { alpha = morph.fusing }.fusedGlass(GlassWeight.PANEL, morph::fuse, morph::haze) { morph.bodies(density) },
+            )
             Column(
                 Modifier
-                    .graphicsLayer { with(morph) { reveal() } }
+                    .graphicsLayer { with(morph) { reveal(shader) } }
                     // Tippen auf freie Stellen darf die Fläche nicht schließen.
                     .clickable(interactionSource = null, indication = null) {}
                     .draggable(
@@ -165,23 +178,30 @@ fun BoxScope.Sheet(
                 }
             }
         },
-    ) { (glass, body), constraints ->
+    ) { (glass, fused, body), constraints ->
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val width = morph.width(area, this).roundToInt()
         val inside = body.measure(Constraints(width, width, 0, (area.height * 0.92f).roundToInt()))
         val target = morph.aim(Size(inside.width.toFloat(), inside.height.toFloat()), area)
         val now = morph.rect(this)
+        val joined = morph.join(this)
+        val drop = fused.measure(Constraints.fixed(joined.width.roundToInt().coerceAtLeast(1), joined.height.roundToInt().coerceAtLeast(1)))
         val pane = glass.measure(Constraints.fixed(now.width.roundToInt().coerceAtLeast(1), now.height.roundToInt().coerceAtLeast(1)))
         layout(constraints.maxWidth, constraints.maxHeight) {
+            drop.place(joined.left.roundToInt(), joined.top.roundToInt())
             pane.place(now.left.roundToInt(), now.top.roundToInt())
             inside.place(target.left.roundToInt(), target.top.roundToInt())
         }
     }
 }
 
-/** Weg einer Fläche zwischen Ursprung und Platz. Breite und Lage eilen voraus, die Höhe schwingt nach. */
+/**
+ * Weg einer Fläche zwischen Ursprung und Platz. Sie löst sich als klares Ei vom Knopf und fällt ein Stück von ihm weg, wächst mit
+ * voll runden Enden, steigt dann an ihren Platz und bekommt erst dort ihre Ecken. Zurück wird sie zum Tropfen, bildet einen
+ * Hals zum Knopf und geht in ihm auf. Breite und Lage eilen voraus, die Höhe schwingt nach.
+ */
 @Stable
-private class SheetMorph {
+private class SheetMorph(private val refractive: Boolean) {
     private val flow = Animatable(0f)
     private val swell = Animatable(0f)
     private val pull = Animatable(0f)
@@ -196,8 +216,26 @@ private class SheetMorph {
     var fromTop by mutableStateOf(false)
         private set
 
-    /** Am Ursprung lösen sich Glas und Element weich ab. Vor dem ersten Platzieren ist noch nichts zu sehen. */
-    val solidity: Float get() = if (stage == Offset.Unspecified) 0f else if (origin == null) 1f else (flow.value * 9f).coerceIn(0f, 1f)
+    /** Fortschritt eines Abschnitts der Bewegung, weich von 0 nach 1. */
+    private fun phase(from: Float, to: Float): Float {
+        val t = ((flow.value - from) / (to - from)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    /** Nahe am Ursprung übernimmt die verschmolzene Fassung. Vor dem ersten Platzieren ist noch nichts zu sehen. */
+    val solidity: Float
+        get() = when {
+            stage == Offset.Unspecified -> 0f
+            origin == null -> 1f
+            refractive -> phase(0.40f, 0.52f)
+            else -> phase(0f, 0.14f)
+        }
+
+    val fusing: Float get() = if (stage == Offset.Unspecified || origin == null || flow.value >= 0.53f || flow.value <= 0f) 0f else 1f
+
+    fun haze(): Float = 0.12f + 0.88f * phase(0.24f, 0.92f)
+
+    fun fuse(): Dp = 26.dp * (1f - phase(0.26f, 0.48f))
 
     val corner = object : CornerSize {
         override fun toPx(shapeSize: Size, density: Density): Float = radius(density)
@@ -205,9 +243,8 @@ private class SheetMorph {
 
     private fun radius(density: Density): Float {
         val final = with(density) { SheetRadius.toPx() }
-        val source = origin ?: return final
-        val bounds = source.bounds() ?: return final
-        return lerp(source.corner(bounds.size, density), final, flow.value.coerceIn(0f, 1f))
+        if (origin?.bounds() == null) return final
+        return lerp(rect(density).minDimension / 2, final, phase(0.56f, 0.98f))
     }
 
     fun stage(at: Offset) {
@@ -252,16 +289,16 @@ private class SheetMorph {
             lend()
             return@coroutineScope
         }
-        launch { flow.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 340f)) { lend() } }
-        launch { swell.animateTo(1f, spring(dampingRatio = 0.66f, stiffness = 250f)) }
+        launch { flow.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 300f)) { lend() } }
+        launch { swell.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 260f)) }
         launch { pull.animateTo(0f, Motion.liquid()) }
     }
 
     suspend fun close(calm: Boolean) {
         if (!calm) {
             coroutineScope {
-                launch { flow.animateTo(0f, spring(dampingRatio = 0.92f, stiffness = 400f)) { lend() } }
-                launch { swell.animateTo(0f, spring(dampingRatio = 0.90f, stiffness = 480f)) }
+                launch { flow.animateTo(0f, spring(dampingRatio = 1f, stiffness = 330f)) { lend() } }
+                launch { swell.animateTo(0f, spring(dampingRatio = 1f, stiffness = 430f)) }
                 launch { pull.animateTo(0f, spring(dampingRatio = 1f, stiffness = 420f)) }
             }
         }
@@ -272,7 +309,7 @@ private class SheetMorph {
     }
 
     private fun lend() {
-        origin?.lent = (flow.value * 6f).coerceIn(0f, 1f)
+        origin?.lent = phase(0f, 0.16f)
     }
 
     /** Zurück-Geste: Die Fläche strebt schon ein Stück zu ihrem Ursprung. */
@@ -303,38 +340,89 @@ private class SheetMorph {
             Size(target.width * 0.90f, target.height),
         )
         val x = flow.value
+        val seed = if (origin == null) 1f else SEED
         val center = lerp(source.center.x, target.center.x, x)
-        val width = lerp(source.width, target.width, x)
-        val tall = lerp(source.height, target.height, swell.value).coerceAtLeast(source.height * 0.8f)
+        val width = lerp(source.width * seed, target.width, x).coerceAtLeast(1f)
+        val tall = lerp(source.height * seed, target.height, swell.value).coerceAtLeast(source.height * seed * 0.8f)
+        // Kurz nach dem Lösen fällt das Glas vom Knopf weg, erst danach nimmt es dessen Platz ein.
+        val fall = if (origin == null) 0f else sin(PI.toFloat() * x.coerceIn(0f, 1f).pow(0.65f)) * source.height * 1.05f
         // Über den Anschlag gezogen dehnt sich das Glas, statt sich vom Rand zu lösen.
         val stretch = (-pull.value).coerceAtLeast(0f)
         val away = pull.value.coerceAtLeast(0f)
         return if (fromTop) {
-            val top = lerp(source.top, target.top, x) - away
+            val top = lerp(source.center.y - source.height * seed / 2, target.top, x) + fall - away
             Rect(center - width / 2, top, center + width / 2, top + tall + stretch)
         } else {
-            val bottom = lerp(source.bottom, target.bottom, x) + away
+            val bottom = lerp(source.center.y + source.height * seed / 2, target.bottom, x) - fall + away
             Rect(center - width / 2, bottom - tall - stretch, center + width / 2, bottom)
         }
     }
 
-    /** Der Inhalt wächst mit dem Glas, erscheint aber erst, wenn Platz für ihn ist. */
-    fun GraphicsLayerScope.reveal() {
+    /** Der Knopf zieht sich beim Öffnen zusammen und wächst beim Schließen dem Tropfen entgegen. */
+    private fun button(): Rect {
+        val source = source() ?: return Rect.Zero
+        val size = 1f - phase(0.02f, 0.40f)
+        return Rect(
+            source.center.x - source.width / 2 * size, source.center.y - source.height / 2 * size,
+            source.center.x + source.width / 2 * size, source.center.y + source.height / 2 * size,
+        )
+    }
+
+    /** Bereich, der Feld und Knopf samt Hals umschließt. */
+    fun join(density: Density): Rect {
+        if (fusing == 0f) return Rect.Zero
+        val margin = with(density) { 12.dp.toPx() }
+        val pane = rect(density)
+        val source = source() ?: return Rect.Zero
+        return Rect(minOf(pane.left, source.left), minOf(pane.top, source.top), maxOf(pane.right, source.right), maxOf(pane.bottom, source.bottom))
+            .inflate(margin)
+    }
+
+    fun bodies(density: Density): Pair<Blob, Blob> {
+        val area = join(density)
+        val pane = rect(density).translate(-area.left, -area.top)
+        val knob = button().translate(-area.left, -area.top)
+        val source = source() ?: Rect.Zero
+        val share = knob.width / source.width.coerceAtLeast(1f)
+        return Blob(pane, pane.minDimension / 2) to Blob(knob, (origin?.corner(source.size, density) ?: 0f) * share)
+    }
+
+    /**
+     * Der Inhalt steht von Anfang an in seiner Größe an seinem Platz, nur unscharf. Das wachsende Glas gibt ihn frei und biegt ihn
+     * dabei an seinem Rand.
+     */
+    fun GraphicsLayerScope.reveal(shader: RuntimeShader?) {
         val now = rect(this)
-        val scale = (now.width / size.width.coerceAtLeast(1f)).coerceIn(0.05f, 1.06f)
-        transformOrigin = TransformOrigin(0f, 0f)
-        scaleX = scale
-        scaleY = scale
-        translationX = now.left - target.left
+        val zoom = if (origin == null) 1f else 0.90f + 0.10f * phase(0.2f, 1f)
+        transformOrigin = TransformOrigin(0.5f, 0f)
+        scaleX = zoom
+        scaleY = zoom
+        translationX = now.center.x - target.center.x
         translationY = now.top - target.top
-        alpha = if (stage == Offset.Unspecified) 0f else if (origin == null) 1f else ((flow.value - 0.30f) / 0.45f).coerceIn(0f, 1f)
-        shape = CutShape(Size(now.width / scale, now.height / scale), radius(this) / scale)
+        if (stage == Offset.Unspecified) {
+            alpha = 0f
+            return
+        }
+        val area = Rect(Offset((size.width - now.width / zoom) / 2, 0f), Size(now.width / zoom, now.height / zoom))
+        val round = radius(this) / zoom
+        if (origin != null) {
+            alpha = phase(0.24f, 0.72f)
+            val soft = 14.dp.toPx() * (1f - phase(0.40f, 0.92f))
+            val strength = 1f - phase(0.72f, 1f)
+            val blurred = if (soft > 0.4f) BlurEffect(soft, soft, TileMode.Decal) else null
+            renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null && strength > 0.01f) {
+                val bent = RenderEffect.createRuntimeShaderEffect(shader.bend(area, round, 26.dp.toPx(), strength), "content")
+                if (blurred == null) bent.asComposeRenderEffect() else RenderEffect.createChainEffect(bent, RenderEffect.createBlurEffect(soft, soft, Shader.TileMode.DECAL)).asComposeRenderEffect()
+            } else {
+                blurred
+            }
+        }
+        shape = WindowShape(area, round)
         clip = true
     }
-}
 
-/** Ausschnitt oben links, unabhängig von der Größe des Elements. */
-internal data class CutShape(private val area: Size, private val radius: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Rounded(RoundRect(Rect(Offset.Zero, area), CornerRadius(radius.coerceIn(0f, area.minDimension / 2))))
+    private companion object {
+        /** So groß löst sich das Glas vom Knopf, gemessen an ihm. */
+        const val SEED = 0.72f
+    }
 }
