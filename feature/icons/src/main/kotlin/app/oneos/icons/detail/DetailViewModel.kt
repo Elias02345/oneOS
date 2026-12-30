@@ -34,6 +34,8 @@ data class DetailState(
     /** Ein anderer Batch läuft gerade, ein einzelnes Icon muss warten. */
     val busy: Boolean,
     val prompt: String,
+    /** Beginn der laufenden Zeichnung. */
+    val startedAt: Long? = null,
 )
 
 class DetailViewModel(private val graph: AppGraph, private val iconId: String) : ViewModel() {
@@ -58,6 +60,7 @@ class DetailViewModel(private val graph: AppGraph, private val iconId: String) :
             problem = batch?.problemFor(job?.problem, job != null),
             busy = open && batch.batch.kind != BatchKind.SINGLE,
             prompt = graph.batches.prompt(source.icon, source.style),
+            startedAt = job?.takeIf { open && it.state == JobState.RUNNING }?.startedAt,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

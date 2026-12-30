@@ -1,6 +1,7 @@
 package app.oneos
 
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -29,6 +30,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Muss vor dem ersten Bild feststehen. Als deckend angelegte Fenster löscht Android zwischen zwei Bildern nicht:
+        // Schiene später das Hintergrundbild durch, zöge jede Bewegung Schlieren.
+        window.setFormat(PixelFormat.TRANSLUCENT)
         window.isNavigationBarContrastEnforced = false
         lifecycleScope.launch {
             graph.settings.settings.map { it.scenery == SceneryKind.WALLPAPER }.distinctUntilChanged().collect(::showWallpaper)
@@ -47,7 +51,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(bars, bars)
                 window.isNavigationBarContrastEnforced = false
             }
-            OneOsTheme(dark, GlassSettings(current.glassTint, current.reduceTransparency), tones?.toGradient()) {
+            OneOsTheme(dark, GlassSettings(current.glassTint, current.reduceTransparency, overWallpaper = current.scenery == SceneryKind.WALLPAPER), tones?.toGradient()) {
                 OneOsApp(graph, startWithOnboarding = !current.onboarded)
             }
         }

@@ -37,13 +37,16 @@ import app.oneos.design.Sheet
 import app.oneos.design.Stepper
 import app.oneos.design.Text
 import app.oneos.design.Theme
+import app.oneos.design.rememberElapsed
 import app.oneos.generation.GenerationProblem
 import app.oneos.generation.ProviderId
 import app.oneos.generation.codex.CodexProvider
 import app.oneos.icons.IconImage
+import app.oneos.icons.LivingIcon
 import app.oneos.icons.ProblemStep
 import app.oneos.icons.R
 import app.oneos.icons.formatCost
+import app.oneos.icons.formatDuration
 import app.oneos.icons.rememberOriginal
 import app.oneos.icons.text
 import kotlin.math.ceil
@@ -166,6 +169,21 @@ fun BoxScope.BatchProgressSheet(visible: Boolean, progress: BatchProgress?, icon
                 onAction = actions.openProvider,
             )
             Spacer(Modifier.height(16.dp))
+        }
+        if (progress.running.isNotEmpty()) {
+            Text(stringResource(R.string.batch_in_work), style = Theme.type.headline)
+            progress.running.forEach { job ->
+                val icon = icons.firstOrNull { it.id == job.iconId } ?: return@forEach
+                val seconds = rememberElapsed(job.startedAt)
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    LivingIcon(rememberOriginal(icon), null, null, working = true, Modifier.size(46.dp), seed = job.position)
+                    Text(icon.label, Modifier.weight(1f), Theme.type.label, maxLines = 1)
+                    if (seconds != null) {
+                        Text(stringResource(R.string.working_since, formatDuration(seconds)), style = Theme.type.caption, color = Theme.colors.inkSoft)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
         val failed = progress.jobs.filter { it.state == JobState.FAILED }
         if (failed.isNotEmpty()) {

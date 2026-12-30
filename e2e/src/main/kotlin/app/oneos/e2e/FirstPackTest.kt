@@ -2,6 +2,10 @@ package app.oneos.e2e
 
 import android.content.Context
 import android.content.Intent
+import kotlin.math.abs
+import android.os.SystemClock
+import android.graphics.Color
+import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -72,6 +76,50 @@ class FirstPackTest {
         find(By.text("Your set"))
         find(By.text(Pattern.compile("(\\d+) of \\1 drawn, Original Glass")))
         capture("neustart")
+
+        wallpaperLeavesNoTrails()
+    }
+
+    /**
+     * Über dem echten Hintergrundbild muss jedes Bild frisch gezeichnet werden. Nach viel Bewegung darf der Schirm nicht anders
+     * aussehen als nach einem Neuzeichnen, sonst sind Reste alter Bilder stehen geblieben.
+     */
+    private fun wallpaperLeavesNoTrails() {
+        find(By.desc("Background")).click()
+        tap("Your wallpaper")
+        device.click(device.displayWidth / 2, device.displayHeight * 3 / 4)
+        device.waitForIdle()
+        repeat(2) {
+            device.swipe(12, device.displayHeight / 2, device.displayWidth * 3 / 4, device.displayHeight / 2, 30)
+            device.swipe(device.displayWidth * 3 / 4, device.displayHeight / 2, 0, device.displayHeight / 2, 30)
+        }
+        device.swipe(device.displayWidth / 2, device.displayHeight * 2 / 3, device.displayWidth / 2, device.displayHeight / 3, 20)
+        SystemClock.sleep(1_500)
+        capture("hintergrundbild")
+        val moved = instrumentation.uiAutomation.takeScreenshot()
+        device.pressHome()
+        SystemClock.sleep(1_000)
+        context.startActivity(checkNotNull(context.packageManager.getLaunchIntentForPackage(APP)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        find(By.text("Set"))
+        SystemClock.sleep(1_500)
+        val fresh = instrumentation.uiAutomation.takeScreenshot()
+        capture("hintergrundbild-frisch")
+        assertWithMessage("Anteil abweichender Bildpunkte").that(difference(moved, fresh)).isLessThan(0.02)
+    }
+
+    /** Vergleicht den mittleren Teil des Schirms, ohne Status- und Tab-Leiste. */
+    private fun difference(first: Bitmap, second: Bitmap): Double {
+        val a = first.copy(Bitmap.Config.ARGB_8888, false)
+        val b = second.copy(Bitmap.Config.ARGB_8888, false)
+        var total = 0
+        var different = 0
+        for (y in a.height / 8 until a.height * 3 / 4 step 5) for (x in 0 until a.width step 5) {
+            val p = a.getPixel(x, y)
+            val q = b.getPixel(x, y)
+            total++
+            if (maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q))) > 28) different++
+        }
+        return different.toDouble() / total
     }
 
     private fun redrawSingleIcon() {

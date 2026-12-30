@@ -289,4 +289,13 @@
         <item quantity="one">%1$d Icon ist fertig</item>
         <item quantity="other">%1$d Icons sind fertig</item>
     </plurals>
+    <string name="batch_drawing">Zeichnet %1$s</string>
+    <string name="batch_drawing_left">Zeichnet %1$s, noch etwa %2$s</string>
+    <string name="batch_between">Bereitet das nächste Icon vor</string>
+    <string name="batch_in_work">In Arbeit</string>
+    <string name="working_since">seit %1$s</string>
+    <string name="detail_working_since">Wird gezeichnet, %1$s</string>
+    <string name="duration_seconds">%1$d s</string>
+    <string name="duration_minutes">%1$d Min.</string>
+    <string name="samples_running_since">Seit %1$s in Arbeit. Du kannst die App schließen, eine Mitteilung meldet sich, wenn sie fertig sind.</string>
 </resources>

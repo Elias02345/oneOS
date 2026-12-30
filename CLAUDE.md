@@ -45,6 +45,7 @@ cd bridge && npm test                            # Codex-Bridge
 - `LauncherAppSource` liest Icons direkt aus den Ressourcen der App. Über den Launcher käme nach dem Anwenden das eigene Pack zurück.
 - Das Bildmodell zeichnet nur das Symbol auf transparentem Grund. `IconRenderer` rechnet Platte, Verlauf, Schatten, Brechung und Kantenlicht. Vorschau und Pack nutzen denselben Code.
 - Durchsichtigkeit steckt im Alphakanal. Das Hintergrundbild kennt die App nicht, deshalb kann ein Icon es tönen, aber nicht brechen. Gebrochen wird nur, was im Icon selbst liegt: Platte, zweite Scheibe (`Stack`) und Kante.
+- Die Datenbank hält echte Sets. Jede Änderung braucht eine Migration und einen Fall in `MigrationTest`.
 - Neue Felder in `Material` brauchen einen Standardwert, der gespeicherte Stile unverändert lässt.
 - Farben werden in OKLCH gerechnet (`OkColor`). Neue Grundtöne kommen in `Finish`, `Palette` und `SymbolTone`.
 - `GlyphInspector` verwirft leere, abgeschnittene und deckende Bilder. Der `BatchRunner` zeichnet sie einmal neu.
@@ -78,12 +79,16 @@ cd bridge && npm test                            # Codex-Bridge
 - Nur Compose Foundation mit eigenen Bausteinen aus `:core:design`, kein Material.
 - `GlassStage` trennt Inhalt und schwebende Ebene. In `overlay` bricht Glas den Inhalt darunter. Bedienelemente im Inhalt sind ebenfalls aus Glas, brechen aber nur ihre eigene Spur.
 - `GlassOptics.kt` rechnet Brechung, Spiegelung und Glasfarbe in einem Shader. Licht wird nie gemalt: keine Kanten, kein Glanz, kein Leuchten auf dem Glas.
-- Der Tropfen bricht auch Schrift und Icons seiner Spur. Sie liegen als zweite Fassung unter ihm, nie in ihm.
+- Der Tropfen bricht auch Schrift und Icons seiner Spur. Sie liegen als zweite Fassung unter ihm, nie in ihm. Die Linse läuft nur, solange `Droplet.awake` gilt.
+- `Origins` merkt sich das zuletzt berührte Element. `Sheet` und `PageMotion` wachsen daraus und kehren dorthin zurück. Neue antippbare Flächen brauchen deshalb `liquidTouch` oder `liquidPress`, neue Seiten ein `hero()` am Element, das schon vorher zu sehen war.
+- Wartet die App auf etwas, muss man es sehen: `molten` für Bilder in Arbeit, `Vessel` und `LiquidBar` für Fortschritt, `WorkingDrop` für alles andere.
 - `Liquid` lässt eine Fläche auf Berührung reagieren, `LiquidTrack` und `Droplet` tragen Tab-Leiste, Umschalter, Schalter und Regler, `LiquidSwap` tauscht schwebendes Glas aus. Neue Bedienelemente nutzen diese Bausteine statt eigener Animationen.
 - Bewegungswerte werden nur beim Zeichnen gelesen, nie in der Komposition. Sonst reicht die Zeit für 120 Bilder pro Sekunde nicht.
 - Seiten zeichnen ihren Grund mit `pageGround`.
 - Ohne Laufzeit-Shader bleibt Unschärfe, bei reduzierter Transparenz eine deckende Fläche.
 - Ansichten bekommen Zustand und Aktionen als Parameter und kennen kein ViewModel. So lassen sie sich in `ScreenshotTest` zeichnen.
+- `FilmTest` hält Bewegungen in Einzelbildern fest. Neue Übergänge gehören dort hinein.
+- Das Fenster bleibt `TRANSLUCENT`. Als deckend angelegt, zöge es über dem Hintergrundbild Schlieren.
 - Jede neue Ansicht bekommt Screenshots in Hell und Dunkel. Ein grüner Vergleich ersetzt nicht das Ansehen.
 - Die Oberfläche behauptet nie, Icons seien angewendet. Die App kann das nicht wissen.
 

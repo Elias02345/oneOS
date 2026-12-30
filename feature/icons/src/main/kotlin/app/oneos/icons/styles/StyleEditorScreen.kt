@@ -71,6 +71,7 @@ import app.oneos.design.Slider
 import app.oneos.design.Text
 import app.oneos.design.TextInput
 import app.oneos.design.Theme
+import app.oneos.design.hero
 import app.oneos.design.glass
 import app.oneos.design.liquidTouch
 import app.oneos.design.motionSpec
@@ -228,7 +229,7 @@ private fun StagePicker(selected: StageLight, onSelect: (StageLight) -> Unit, mo
 @Composable
 private fun Stage(state: EditorState, light: StageLight) {
     val scenery = if (state.backdrop.scenery is Scenery.Window) state.backdrop.fallback else state.backdrop.scenery
-    Box(Modifier.fillMaxWidth().height(292.dp), Alignment.BottomCenter) {
+    Box(Modifier.fillMaxWidth().height(292.dp).hero(), Alignment.BottomCenter) {
         val frame = Modifier.clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp))
         when (light) {
             StageLight.OWN -> SceneryBackground(scenery, frame)

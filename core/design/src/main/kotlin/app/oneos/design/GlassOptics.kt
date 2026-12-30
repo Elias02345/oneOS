@@ -23,9 +23,20 @@ internal class GlassTone(
     val tint: Color = Color.Transparent,
     /** Wie stark sich die Umgebung im Rand spiegelt. Dichtes und getöntes Glas spiegelt kaum, sonst sähe es umrandet aus. */
     val mirror: Float = 1f,
-    /** Am Bildschirmrand streut die Unschärfe ins Leere. Deckendes Glas gleicht das aus, statt durchzuscheinen. */
-    val opaque: Boolean = false,
+    val backing: Backing = Backing.NONE,
 )
+
+/** Was das Glas zeigt, wo in der Aufnahme nichts liegt. */
+internal enum class Backing {
+    /** Nichts, dort bleibt es durchsichtig. */
+    NONE,
+
+    /** Am Bildschirmrand streut die Unschärfe ins Leere. Deckendes Glas gleicht das aus. */
+    OPAQUE,
+
+    /** Dahinter liegt etwas, das die App nicht aufnehmen kann, etwa das Hintergrundbild. Das Glas dämpft es nur. */
+    ABSORB,
+}
 
 /**
  * Bricht und spiegelt, was wirklich hinter und neben dem Glas liegt. Es wird nichts aufgemalt: keine Kante, kein Glanz.
@@ -71,7 +82,8 @@ internal fun BackdropEffectScope.optics(
         setFloatUniform("transmit", tone.transmit)
         setFloatUniform("chroma", tone.chroma)
         setFloatUniform("mirror", tone.mirror)
-        setFloatUniform("opaque", if (tone.opaque) 1f else 0f)
+        setFloatUniform("opaque", if (tone.backing == Backing.OPAQUE) 1f else 0f)
+        setFloatUniform("absorb", if (tone.backing == Backing.ABSORB) 1f else 0f)
         setFloatUniform("shade", tone.shade)
         setFloatUniform("saturation", tone.saturation)
         setFloatUniform("body", tone.body.red, tone.body.green, tone.body.blue)
@@ -99,6 +111,7 @@ uniform float transmit;
 uniform float chroma;
 uniform float mirror;
 uniform float opaque;
+uniform float absorb;
 uniform float shade;
 uniform float saturation;
 uniform float3 body;
@@ -141,7 +154,7 @@ half4 main(float2 coord) {
     float u = clamp(1.0 - inside / width, 0.0, 0.995);
     float4 color;
     if (u <= 0.0) {
-        color = float4(tone(here.rgb, here.a), here.a);
+        color = float4(tone(here.rgb, max(here.a, absorb)), here.a);
     } else {
         float2 side = float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
         float2 n = q.x > 0.0 && q.y > 0.0 ? normalize(q) * side : (q.x > q.y ? float2(side.x, 0.0) : float2(0.0, side.y));
@@ -160,9 +173,11 @@ half4 main(float2 coord) {
         float a = (red.a + green.a + blue.a) / 3.0;
         // Je flacher der Blick auf die Fläche, desto mehr spiegelt sie (Fresnel). Gespiegelt wird die echte Umgebung.
         float grazing = 1.0 - nz;
-        color = float4(tone(float3(red.r, green.g, blue.b), a), a);
+        color = float4(tone(float3(red.r, green.g, blue.b), max(a, absorb)), a);
         if (mirror > 0.0) color = mix(color, look(p + n * reach * u, here), grazing * grazing * grazing * mirror);
     }
+    // Was nicht durchkommt, steuert das Glas selbst bei. Deshalb wächst seine Deckung dort, wo nichts aufgenommen wurde.
+    color.a = mix(color.a, max(color.a * transmit + 1.0 - transmit, tint.a), absorb);
     return half4(half3(clamp(color.rgb, 0.0, color.a)), half(color.a));
 }
 """

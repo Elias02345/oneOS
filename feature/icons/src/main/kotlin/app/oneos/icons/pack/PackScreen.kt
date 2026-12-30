@@ -31,24 +31,27 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.oneos.device.InstalledPackState
-import app.oneos.device.ThemePark
 import app.oneos.design.CapsuleShape
-import app.oneos.design.pageGround
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyphs
+import app.oneos.design.LiquidBar
 import app.oneos.design.Motion
 import app.oneos.design.Notice
 import app.oneos.design.NoticeTone
 import app.oneos.design.PrimaryButton
 import app.oneos.design.QuietButton
+import app.oneos.design.RollingText
 import app.oneos.design.Scenery
 import app.oneos.design.SceneryBackground
 import app.oneos.design.SecondaryButton
 import app.oneos.design.Text
 import app.oneos.design.Theme
+import app.oneos.design.WorkingDrop
 import app.oneos.design.motionSpec
+import app.oneos.design.pageGround
+import app.oneos.device.InstalledPackState
+import app.oneos.device.ThemePark
 import app.oneos.icons.IconImage
 import app.oneos.icons.R
 import app.oneos.icons.rememberStyled
@@ -149,12 +152,14 @@ private fun BuildContent(state: PackState, actions: PackActions) {
     }
     when (step) {
         is PackStep.Building -> BuildProgress(step)
-        PackStep.Confirming -> Text(
-            stringResource(R.string.pack_confirming),
-            style = Theme.type.label,
-            color = Theme.colors.ember,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        PackStep.Confirming -> Row(
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(10.dp),
+            Alignment.CenterVertically,
+        ) {
+            WorkingDrop()
+            Text(stringResource(R.string.pack_confirming), style = Theme.type.label, color = Theme.colors.ember)
+        }
         else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton(
                 stringResource(if (state.installed is InstalledPackState.Updatable) R.string.pack_update else R.string.pack_install),
@@ -176,14 +181,13 @@ private fun BuildContent(state: PackState, actions: PackActions) {
 
 @Composable
 private fun BuildProgress(step: PackStep.Building) {
-    val colors = Theme.colors
-    val fraction by animateFloatAsState(step.done / step.total.coerceAtLeast(1).toFloat(), motionSpec(Motion.gentle()), label = "build")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.pack_building, step.done, step.total), style = Theme.type.label)
-        Box(
-            Modifier.fillMaxWidth().height(8.dp).clip(CapsuleShape).background(colors.well).drawBehind {
-                drawRoundRect(colors.ember, size = Size(size.width * fraction, size.height), cornerRadius = CornerRadius(size.height / 2f))
-            },
+        RollingText(stringResource(R.string.pack_building, step.done, step.total), style = Theme.type.label)
+        LiquidBar(
+            fraction = step.done / step.total.coerceAtLeast(1).toFloat(),
+            active = true,
+            color = Theme.colors.ember,
+            modifier = Modifier.fillMaxWidth().height(12.dp),
         )
     }
 }

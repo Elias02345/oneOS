@@ -34,7 +34,6 @@ Die Werte gelten für alle Plattformen (dp, pt oder CSS-px). Sie sind aufeinande
 | Knopf, kleine Gruppe | 3 | 16 | 24 | 7 |
 | Leiste | 5 | 24 | 34 | 5 |
 | Blatt mit Text | 40 | 26 | 30 | 0 |
-| Tropfen in Ruhe | 0 | 20 | −6 | – |
 | Tropfen angehoben | 0 | 20 | −8 | ein Drittel |
 
 - **Wenig Unschärfe, nichts Milchiges.** Der häufigste Fehler ist zu viel Weiß oder Grau im Glas. Farben dahinter sollen klar durchziehen und am Rand zerfließen.
@@ -57,9 +56,10 @@ Alles bewegt sich mit Federn, nie mit festen Zeiten. Federn lassen sich mitten i
 
 - **Drücken:** Die Fläche wächst um eine feste Strecke, nicht um einen Anteil. Große Leisten würden sonst springen. Dabei wölbt sie sich um 45 % stärker und bricht sichtbar mehr. Das ist die Rückmeldung, ein Leuchtfleck ist nicht nötig. Glas wird beim Drücken größer, nie kleiner.
 - **Ziehen:** Die Fläche folgt zäh, `tanh(weg / (2,4 · kurze Seite)) · 0,16 · kurze Seite`. Sie dehnt sich in Zugrichtung und wird quer dazu schmaler, das Volumen bleibt ungefähr gleich.
-- **Tropfen:** Auch in Ruhe ein eigenes Stück Glas, das auf der Leiste liegt. Angefasst oder unterwegs hebt er sich ab, verliert seine Farbe und wird zur Linse. Seine Dehnung kommt aus dem tatsächlichen Tempo.
+- **Tropfen:** In Ruhe eine leicht hellere Fläche mit Schatten, ohne Linse. Angefasst oder unterwegs hebt er sich ab, verliert seine Farbe und wird zur Linse. Der Wechsel geschieht bei Stärke null, deshalb sieht man ihn nicht. Seine Dehnung kommt aus dem tatsächlichen Tempo.
   - **Er bricht alles unter sich,** auch Schrift und Icons der Leiste. Die Einträge gibt es dafür ein zweites Mal in der Akzentfarbe, und zwar unter dem Glas. Liegen sie im Tropfen oder darüber, wirkt er flach, und Schrift wird an seinem Rand hart abgeschnitten.
   - **Er zieht den Rand herein, statt ihn zu spiegeln** (negative Dicke in der Tabelle). So wird Schrift gestaucht, nie umgeklappt, und die Kante der Leiste läuft gebogen durch ihn hindurch.
+  - **Seine Farbe reicht unter dem Glas weit über die Leiste hinaus.** Endet sie an deren Innenkante, zeigt sich beim Überschwingen ein gerader Kasten.
   - **Er ragt deutlich über die Spur hinaus,** auf einer 64 hohen Leiste rund 78 hoch. Steht er nur knapp über, wirkt es wie ein Versehen und verdeckt die Kante, statt sie zu zeigen.
 - **Schalter und Regler:** In Ruhe ein weißer Knopf, 38 × 24 auf einer Spur von 64 × 28. Angefasst wächst er auf etwa 57 × 38 und wird völlig klar. Beim kurzen Tippen bleibt er gut 150 ms so, sonst sieht man es nie.
 - **Austausch:** Schwebendes Glas verschwindet nicht einfach. Es zieht sich auf 86 % zusammen, das neue quillt ab 78 % aus derselben Stelle.
@@ -87,7 +87,9 @@ Diese Punkte gehören zum Einbau, nicht auf eine spätere Liste. Die Bausteine b
 Das Budget sind 8 ms je Bild. Was es hält:
 
 - Bewegungswerte nur beim Zeichnen lesen, nie im Aufbau der Oberfläche. In Compose heißt das `graphicsLayer {}` und `drawBackdrop {}`, im Web `transform` und CSS-Variablen.
+- **Nur rechnen, was man sieht.** Die Linse im Tropfen und im Schalter läuft allein während der Bewegung. Eine ruhende Fläche sieht gleich aus und kostet fast nichts.
 - Filter und Verschiebungskarten nur bei neuer Größe bauen, nicht je Bild.
+- Messen statt vermuten: Bilder je Sekunde beim Scrollen, beim Ziehen und mit abgeschalteten Filtern vergleichen.
 - Wenige Glasflächen gleichzeitig. Fünf schwebende sind völlig in Ordnung, Glas in jeder Zeile einer langen Liste nicht.
 - In Ruhe steht alles. Keine Endlosschleifen, die den Akku leeren.
 

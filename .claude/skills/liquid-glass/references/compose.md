@@ -17,6 +17,7 @@ Alle Dateien aus `assets/compose` in ein Paket des Projekts kopieren und `packag
 | `Glass.kt` | `LiquidGlassTheme`, `GlassStage`, `Modifier.glass`, `OnGlass`, Rückfallstufen |
 | `GlassOptics.kt` | Der Shader und die Glasfarbe `GlassTone` |
 | `Liquid.kt` | Verhalten unter dem Finger: `rememberLiquid`, `Modifier.liquidTouch` |
+| `Origin.kt` | Merkt sich das berührte Element, damit Neues aus ihm herauswächst |
 | `LiquidTrack.kt` | Spur mit Tropfen, Grundlage eigener Auswahlen |
 | `LiquidSwap.kt` | Austausch von schwebendem Glas |
 | `Components.kt` | `LiquidButton`, `LiquidTabBar`, `LiquidSegments`, `LiquidSwitch` |

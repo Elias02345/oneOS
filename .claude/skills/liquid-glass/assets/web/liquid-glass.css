@@ -38,10 +38,11 @@
 /* Das Glas selbst liegt unter dem Inhalt. So bleibt Text scharf, egal was der Filter macht. */
 .lg-body {
   position: absolute;
-  inset: 0;
+  /* Ein Stück größer als die sichtbare Form. Bei halben Bildpunkten bliebe die äußerste Reihe sonst ungefiltert und blitzte auf. */
+  inset: -4px;
+  clip-path: inset(4px round var(--lg-radius, 999px));
   z-index: -1;
   border-radius: inherit;
-  overflow: hidden;
   background: var(--lg-tint, var(--lg-fill));
   -webkit-backdrop-filter: blur(var(--lg-blur, 5px)) saturate(1.5);
   backdrop-filter: blur(var(--lg-blur, 5px)) saturate(1.5);
@@ -88,9 +89,10 @@
   font-weight: 600;
   cursor: pointer;
 }
-.lg-track > .lg-copy { position: absolute; inset: 5px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; color: var(--lg-accent); pointer-events: none;
-  /* Die Farbe des Tropfens liegt unter der Schrift, damit sie kräftig bleibt. */
-  background: color-mix(in srgb, var(--lg-droplet) calc(100% - 90% * var(--lg-lift, 0)), transparent); }
+.lg-track > .lg-copy { position: absolute; inset: 5px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; color: var(--lg-accent); pointer-events: none; isolation: isolate; }
+/* Die Farbe des Tropfens liegt unter der Schrift, damit sie kräftig bleibt. Sie reicht weit über die Leiste hinaus,
+   sonst endet sie beim Überschwingen in einer geraden Kante. */
+.lg-copy::before { content: ""; position: absolute; inset: -40px; z-index: -1; background: color-mix(in srgb, var(--lg-droplet) calc(100% - 90% * var(--lg-lift, 0)), transparent); }
 .lg-droplet {
   position: absolute;
   top: 5px;

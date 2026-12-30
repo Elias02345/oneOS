@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.oneos.data.BatchKind
 import app.oneos.data.BatchProgress
 import app.oneos.data.BatchState
+import app.oneos.data.IconEntity
 import app.oneos.design.CapsuleShape
 import app.oneos.design.GlassButton
 import app.oneos.design.GlassWeight
@@ -38,8 +39,10 @@ import app.oneos.design.Glyphs
 import app.oneos.design.LiquidSwap
 import app.oneos.design.Motion
 import app.oneos.design.PrimaryButton
+import app.oneos.design.RollingText
 import app.oneos.design.Text
 import app.oneos.design.Theme
+import app.oneos.design.Vessel
 import app.oneos.design.glass
 import app.oneos.design.liquidTouch
 import app.oneos.design.motionSpec
@@ -47,6 +50,7 @@ import app.oneos.design.rememberLiquid
 import app.oneos.generation.GenerationProblem
 import app.oneos.icons.R
 import app.oneos.icons.formatCost
+import app.oneos.icons.formatDuration
 import app.oneos.icons.text
 
 /** Zeigt den nächsten sinnvollen Schritt: laufender Batch, offene Meldung, Zeichnen oder Pack bauen. */
@@ -70,7 +74,7 @@ private fun FooterContent(state: SetState, actions: SetActions) {
                 icon = Glyphs.Eye,
                 onClick = actions.openSamples,
             )
-        batch != null && batch.isOpen && batch.batch.kind == BatchKind.SET -> BatchBar(batch, actions)
+        batch != null && batch.isOpen && batch.batch.kind == BatchKind.SET -> BatchBar(batch, state.icons.orEmpty(), actions)
         batch != null && batch.batch.kind == BatchKind.SET && batch.failed > 0 && !batch.batch.acknowledged &&
             batch.batch.state == BatchState.FINISHED ->
             FooterMessage(
@@ -141,7 +145,7 @@ private fun FooterMessage(
 }
 
 @Composable
-private fun BatchBar(progress: BatchProgress, actions: SetActions) {
+private fun BatchBar(progress: BatchProgress, icons: List<IconEntity>, actions: SetActions) {
     val batch = progress.batch
     val finished = progress.done + progress.failed
     val running = batch.state == BatchState.RUNNING
@@ -155,14 +159,10 @@ private fun BatchBar(progress: BatchProgress, actions: SetActions) {
     val detail = when {
         offline -> stringResource(R.string.batch_offline_text)
         batch.state == BatchState.STOPPED -> stringResource(R.string.batch_stopped_text)
+        running -> workText(progress, icons)
         progress.spentMicros > 0 -> stringResource(R.string.batch_spent, formatCost(progress.spentMicros))
         else -> stringResource(R.string.batch_details)
     }
-    val fraction by animateFloatAsState(
-        finished / progress.jobs.size.coerceAtLeast(1).toFloat(),
-        motionSpec(Motion.gentle()),
-        label = "progress",
-    )
     val liquid = rememberLiquid()
     Row(
         Modifier
@@ -175,10 +175,14 @@ private fun BatchBar(progress: BatchProgress, actions: SetActions) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ProgressRing(fraction, problem = batch.state == BatchState.STOPPED)
+        Vessel(
+            fraction = finished / progress.jobs.size.coerceAtLeast(1).toFloat(),
+            active = progress.running.isNotEmpty(),
+            color = if (batch.state == BatchState.STOPPED) Theme.colors.danger else Theme.colors.ember,
+        )
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-            Text(title, style = Theme.type.label, maxLines = 1)
-            Text(detail, style = Theme.type.caption, color = Theme.colors.inkSoft, maxLines = 2)
+            RollingText(title, style = Theme.type.label)
+            RollingText(detail, style = Theme.type.caption, color = Theme.colors.inkSoft, maxLines = 2)
         }
         if (batch.state != BatchState.STOPPED) {
             Box(
@@ -198,15 +202,11 @@ private fun BatchBar(progress: BatchProgress, actions: SetActions) {
     }
 }
 
+/** Was gerade entsteht und wie lange es noch dauert. */
 @Composable
-internal fun ProgressRing(fraction: Float, problem: Boolean, modifier: Modifier = Modifier) {
-    val colors = Theme.colors
-    Canvas(modifier.size(34.dp)) {
-        val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
-        val inset = stroke.width / 2f
-        val arc = androidx.compose.ui.geometry.Size(size.width - stroke.width, size.height - stroke.width)
-        val corner = androidx.compose.ui.geometry.Offset(inset, inset)
-        drawArc(colors.ink.copy(alpha = 0.14f), 0f, 360f, false, corner, arc, style = stroke)
-        drawArc(if (problem) colors.danger else colors.ember, -90f, 360f * fraction.coerceIn(0.015f, 1f), false, corner, arc, style = stroke)
-    }
+private fun workText(progress: BatchProgress, icons: List<IconEntity>): String {
+    val names = progress.running.mapNotNull { job -> icons.firstOrNull { it.id == job.iconId }?.label }
+    if (names.isEmpty()) return stringResource(R.string.batch_between)
+    val left = progress.remainingMillis ?: return stringResource(R.string.batch_drawing, names.joinToString())
+    return stringResource(R.string.batch_drawing_left, names.joinToString(), formatDuration((left / 1000).toInt().coerceAtLeast(1)))
 }

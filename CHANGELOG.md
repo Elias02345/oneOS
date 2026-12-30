@@ -1,5 +1,26 @@
 # Änderungen
 
+## 1.3.0
+
+Bewegung:
+
+- Felder und Blätter fließen aus dem Knopf, den man berührt, und werden beim Schließen wieder zu ihm. Oben Berührtes bleibt oben in seiner Ecke, nichts wird mehr abgedunkelt
+- Seiten wachsen aus dem angetippten Icon. Es liegt dabei durchgehend an seinem Platz und wird zum großen Icon der Seite
+- Die Lupe wächst zum Suchfeld heran
+- Icons, Karten und Zeilen geben unter dem Finger nach
+
+Zeichnen:
+
+- Icons in Arbeit werden flüssig und erstarren zur neuen Fassung. Beim Landen weichen die Nachbarn kurz aus
+- Der Fortschritt nennt das Icon, die laufende Zeit und die geschätzte Restzeit
+- Wartende Icons treten zurück, so wandert die Arbeit sichtbar durch das Set
+
+Behoben:
+
+- Bewegungen ziehen über dem eigenen Hintergrundbild keine Schlieren mehr
+- Tab-Leiste, Umschalter, Schalter und Regler berechnen ihre Linse nur noch, während man sie bewegt. In Ruhe liegt dort eine einfache Fläche
+- Die Pille behält beim Überschwingen auf allen Seiten ihre Tönung
+
 ## 1.2.0
 
 Icons:

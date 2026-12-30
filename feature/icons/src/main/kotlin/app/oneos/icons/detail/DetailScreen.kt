@@ -54,7 +54,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.oneos.data.ReferenceEntity
 import app.oneos.design.CapsuleShape
-import app.oneos.design.pageGround
 import app.oneos.design.GlassIconButton
 import app.oneos.design.GlassStage
 import app.oneos.design.Glyphs
@@ -71,18 +70,21 @@ import app.oneos.design.Text
 import app.oneos.design.TextInput
 import app.oneos.design.Theme
 import app.oneos.design.bleed
+import app.oneos.design.hero
+import app.oneos.design.liquidPress
 import app.oneos.design.motionSpec
+import app.oneos.design.pageGround
+import app.oneos.design.rememberElapsed
 import app.oneos.design.rememberHaptics
 import app.oneos.icons.IconImage
+import app.oneos.icons.LivingIcon
 import app.oneos.icons.ProblemStep
 import app.oneos.icons.R
 import app.oneos.icons.ReferenceStrip
-import app.oneos.icons.WipeIcon
-import app.oneos.icons.arrival
 import app.oneos.icons.displayName
+import app.oneos.icons.formatDuration
 import app.oneos.icons.rememberOriginal
 import app.oneos.icons.rememberStyled
-import app.oneos.icons.sharedIcon
 import app.oneos.icons.text
 import kotlinx.coroutines.launch
 
@@ -124,14 +126,15 @@ fun DetailScreen(state: DetailState, note: String, actions: DetailActions, modif
                             onAction = actions.openProvider,
                         )
                     }
+                    val seconds = rememberElapsed(state.startedAt)
                     PrimaryButton(
-                        text = stringResource(
-                            when {
-                                state.working -> R.string.detail_working
-                                state.versions.isEmpty() -> R.string.detail_draw
-                                else -> R.string.detail_redraw
-                            },
-                        ),
+                        text = when {
+                            seconds != null -> stringResource(R.string.detail_working_since, formatDuration(seconds))
+                            state.working -> stringResource(R.string.detail_working)
+                            state.versions.isEmpty() -> stringResource(R.string.detail_draw)
+                            else -> stringResource(R.string.detail_redraw)
+                        },
+                        busy = state.working,
                         onClick = actions.redraw,
                         icon = Glyphs.Redraw,
                         enabled = !state.working && !state.busy,
@@ -209,11 +212,14 @@ private fun Stage(state: DetailState, modifier: Modifier = Modifier) {
             }
             .semantics { contentDescription = label },
     ) {
-        WipeIcon(
+        LivingIcon(
             original = original,
             restyled = restyled,
+            revision = state.icon.activeVersion,
+            working = state.working,
             splitX = { left + width * split.value },
-            modifier = Modifier.fillMaxSize().sharedIcon(state.icon.id).arrival(state.icon.activeVersion, haptics::confirm),
+            onArrive = haptics::confirm,
+            modifier = Modifier.fillMaxSize().hero(),
         )
         Box(
             Modifier
@@ -283,6 +289,7 @@ private fun VersionTile(image: ImageBitmap?, label: String, description: String,
     Column(
         Modifier
             .width(76.dp)
+            .liquidPress(RoundedCornerShape(20.dp))
             .clip(RoundedCornerShape(20.dp))
             .then(if (active) Modifier.border(2.dp, colors.accent, RoundedCornerShape(20.dp)) else Modifier)
             .background(colors.surface)

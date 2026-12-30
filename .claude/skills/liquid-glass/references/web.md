@@ -65,7 +65,16 @@ export function LiquidTabs({ items, value, onChange }) {
 
 `glass` und `track` fügen eigene Kinder ein. Deshalb die Einträge eines `track` nach dem Start nicht mehr austauschen, sondern bei einer anderen Liste mit neuem `key` neu aufbauen.
 
+## Tempo
+
+- Bei jeder Bewegung rechnet der Browser alle Glasflächen auf dem Schirm neu, auch die ruhenden. Jede weitere Fläche kostet also immer.
+- Verschiebungskarten in einfacher Auflösung lassen. Er packt sie bei jedem Bild neu aus, vierfach feine Karten machen die Seite rund fünfmal langsamer.
+- `backdrop-filter` ganz abschalten, wenn die Linse unsichtbar ist. Ein Filter mit Stärke null kostet so viel wie ein sichtbarer.
+
 ## Stolpersteine
+
+- **Treppenstufen in der Linse:** `feDisplacementMap` überspringt Bildpunkte. Ein knapper Bildpunkt Unschärfe danach glättet sie (`crisp`).
+- **Flackernde Außenkante:** Bei halben Bildpunkten bleibt die äußerste Reihe ungefiltert. Das Element deshalb etwas größer anlegen und mit `clip-path` beschneiden.
 
 - **Kein `overflow: hidden`, `filter`, `opacity` oder `mask` an Eltern des Glases.** Sie bilden einen neuen Bezug, und `backdrop-filter` sieht dann nur noch bis dorthin.
 - **`transform` am Glas selbst ist in Ordnung,** die Komponenten setzen es für die Verformung. Zum Platzieren einen Wrapper nehmen, sonst überschreibt es die eigene Lage.
