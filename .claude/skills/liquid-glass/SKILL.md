@@ -34,8 +34,8 @@ Die Werte gelten für alle Plattformen (dp, pt oder CSS-px). Sie sind aufeinande
 | Knopf, kleine Gruppe | 3 | 16 | 24 | 7 |
 | Leiste | 5 | 24 | 34 | 5 |
 | Blatt mit Text | 40 | 26 | 30 | 0 |
-| Tropfen in Ruhe | 0 | 11 | 6 | – |
-| Tropfen angehoben | 0 | 18 | 26 | – |
+| Tropfen in Ruhe | 0 | 20 | −6 | – |
+| Tropfen angehoben | 0 | 20 | −8 | ein Drittel |
 
 - **Wenig Unschärfe, nichts Milchiges.** Der häufigste Fehler ist zu viel Weiß oder Grau im Glas. Farben dahinter sollen klar durchziehen und am Rand zerfließen.
 - **Nur der Rand bricht.** Innen ist das Glas flach. Das Profil liegt zwischen Kreis und Rechteck (`(1 - u⁴)^¼`), dadurch läuft es ohne sichtbaren Knick in die Mitte. Die Ablenkung folgt Snellius mit Brechzahl 1,5, je Farbkanal leicht verschieden (1,46 / 1,50 / 1,54). Daraus entstehen feine Farbsäume.
@@ -57,7 +57,11 @@ Alles bewegt sich mit Federn, nie mit festen Zeiten. Federn lassen sich mitten i
 
 - **Drücken:** Die Fläche wächst um eine feste Strecke, nicht um einen Anteil. Große Leisten würden sonst springen. Dabei wölbt sie sich um 45 % stärker und bricht sichtbar mehr. Das ist die Rückmeldung, ein Leuchtfleck ist nicht nötig. Glas wird beim Drücken größer, nie kleiner.
 - **Ziehen:** Die Fläche folgt zäh, `tanh(weg / (2,4 · kurze Seite)) · 0,16 · kurze Seite`. Sie dehnt sich in Zugrichtung und wird quer dazu schmaler, das Volumen bleibt ungefähr gleich.
-- **Tropfen:** Auch in Ruhe ein eigenes Stück Glas, das auf der Leiste liegt, mit Schatten und brechendem Rand. Angefasst oder unterwegs hebt er sich ab, verliert seine Farbe und wird zur vergrößernden Linse. Seine Dehnung kommt aus dem tatsächlichen Tempo. Der Inhalt färbt sich genau dort um, wo der Tropfen ist, denn er zeigt eine zweite Fassung der Einträge in der Akzentfarbe.
+- **Tropfen:** Auch in Ruhe ein eigenes Stück Glas, das auf der Leiste liegt. Angefasst oder unterwegs hebt er sich ab, verliert seine Farbe und wird zur Linse. Seine Dehnung kommt aus dem tatsächlichen Tempo.
+  - **Er bricht alles unter sich,** auch Schrift und Icons der Leiste. Die Einträge gibt es dafür ein zweites Mal in der Akzentfarbe, und zwar unter dem Glas. Liegen sie im Tropfen oder darüber, wirkt er flach, und Schrift wird an seinem Rand hart abgeschnitten.
+  - **Er zieht den Rand herein, statt ihn zu spiegeln** (negative Dicke in der Tabelle). So wird Schrift gestaucht, nie umgeklappt, und die Kante der Leiste läuft gebogen durch ihn hindurch.
+  - **Er ragt deutlich über die Spur hinaus,** auf einer 64 hohen Leiste rund 78 hoch. Steht er nur knapp über, wirkt es wie ein Versehen und verdeckt die Kante, statt sie zu zeigen.
+- **Schalter und Regler:** In Ruhe ein weißer Knopf, 38 × 24 auf einer Spur von 64 × 28. Angefasst wächst er auf etwa 57 × 38 und wird völlig klar. Beim kurzen Tippen bleibt er gut 150 ms so, sonst sieht man es nie.
 - **Austausch:** Schwebendes Glas verschwindet nicht einfach. Es zieht sich auf 86 % zusammen, das neue quillt ab 78 % aus derselben Stelle.
 - **Haptik** beim Wechsel auf einen neuen Eintrag, nicht bei jeder Berührung.
 
@@ -91,7 +95,7 @@ Das Budget sind 8 ms je Bild. Was es hält:
 
 - Hinter dem Glas durchscrollen: Zerfließen Farben am Rand, bleibt Schrift lesbar?
 - Drücken, halten, ziehen, loslassen, und mitten in der Bewegung umlenken. Nichts darf springen.
-- Den Tropfen ziehen und auf halbem Weg anhalten. Tippen muss weiterhin funktionieren. Ein häufiger Fehler: Der Knopf darunter verbraucht die Berührung, und das Ziehen beginnt nie.
+- Den Tropfen ziehen und auf halbem Weg zwischen zwei Einträgen anhalten: Beide Beschriftungen müssen gebogen und lesbar darin liegen. Tippen muss weiterhin funktionieren. Ein häufiger Fehler: Der Knopf darunter verbraucht die Berührung, und das Ziehen beginnt nie.
 - Auf den Rand achten: Ist irgendwo eine gleichmäßige Linie zu sehen, ist noch etwas gemalt oder die Spiegelung zu stark.
 - Weiße und schwarze Inhalte unter die Schrift schieben und den Kontrast ausrechnen, mindestens 4,5.
 - Hell und Dunkel, reduzierte Bewegung, reduzierte Transparenz.

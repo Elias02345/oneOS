@@ -34,11 +34,17 @@ internal class GlassTone(
 internal fun BackdropEffectScope.optics(
     /** Breite der Wölbung am Rand. */
     bevel: Dp,
-    /** Dicke des Glases samt Abstand zum Grund. Sie bestimmt, wie weit das Bild wandert. */
+    /**
+     * Dicke des Glases samt Abstand zum Grund. Sie bestimmt, wie weit das Bild wandert.
+     * Negativ wirkt der Rand als Zerstreuungslinse: Er zieht herein, was neben dem Glas liegt. Schrift wird dabei gestaucht
+     * statt gespiegelt.
+     */
     depth: Dp,
     tone: GlassTone = CLEAR,
     /** Vergrößerung der Mitte. */
     zoom: Float = 1f,
+    /** Unterschied der Brechung zwischen Rot und Blau, daraus entstehen die Farbsäume. */
+    spread: Float = 0.10f,
     /** Wird vor der Brechung angewendet und kennt damit auch die Umgebung, die sich im Rand spiegelt. */
     before: BackdropEffectScope.() -> Unit = {},
 ) {
@@ -61,6 +67,7 @@ internal fun BackdropEffectScope.optics(
         setFloatUniform("depth", depth.toPx())
         setFloatUniform("reach", reach)
         setFloatUniform("zoom", zoom)
+        setFloatUniform("spread", spread)
         setFloatUniform("transmit", tone.transmit)
         setFloatUniform("chroma", tone.chroma)
         setFloatUniform("mirror", tone.mirror)
@@ -87,6 +94,7 @@ uniform float bevel;
 uniform float depth;
 uniform float reach;
 uniform float zoom;
+uniform float spread;
 uniform float transmit;
 uniform float chroma;
 uniform float mirror;
@@ -98,15 +106,15 @@ uniform float4 tint;
 
 const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 
-// Neben dem aufgenommenen Bereich liegt nichts. Dort zählt, was direkt unter der Stelle ist.
-float3 look(float2 p, float4 here) {
+// Neben dem aufgenommenen Bereich liegt nichts. Bei deckendem Glas zählt dort, was direkt unter der Stelle ist.
+float4 look(float2 p, float4 here) {
     float4 c = content.eval(p / zoom + size * 0.5 + origin);
-    return c.rgb + here.rgb * (1.0 - c.a);
+    return c + here * (1.0 - c.a) * opaque;
 }
 
 // Wie weit ein senkrechter Blick beim Eintritt ins Glas zur Seite abgelenkt wird (Snellius).
-float bend(float ior, float nz, float nxy) {
-    float eta = 1.0 / ior;
+float bend(float nz, float nxy) {
+    float eta = 1.0 / 1.5;
     float k = eta * nz - sqrt(max(1.0 - eta * eta * (1.0 - nz * nz), 0.0));
     return k * nxy / (eta - k * nz);
 }
@@ -131,9 +139,9 @@ half4 main(float2 coord) {
     float inside = r - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
     float width = min(bevel, max(r, 1.0));
     float u = clamp(1.0 - inside / width, 0.0, 0.995);
-    float3 color;
+    float4 color;
     if (u <= 0.0) {
-        color = tone(here.rgb, here.a);
+        color = float4(tone(here.rgb, here.a), here.a);
     } else {
         float2 side = float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
         float2 n = q.x > 0.0 && q.y > 0.0 ? normalize(q) * side : (q.x > q.y ? float2(side.x, 0.0) : float2(0.0, side.y));
@@ -145,14 +153,16 @@ half4 main(float2 coord) {
         float nxy = slope * nz;
         float way = depth * pow(rest, 0.25);
         // Blaues Licht bricht stärker als rotes.
-        float3 seen = float3(
-            look(p + n * bend(1.46, nz, nxy) * way, here).r,
-            look(p + n * bend(1.50, nz, nxy) * way, here).g,
-            look(p + n * bend(1.54, nz, nxy) * way, here).b);
+        float2 shift = n * bend(nz, nxy) * way;
+        float4 red = look(p + shift * (1.0 - spread), here);
+        float4 green = look(p + shift, here);
+        float4 blue = look(p + shift * (1.0 + spread), here);
+        float a = (red.a + green.a + blue.a) / 3.0;
         // Je flacher der Blick auf die Fläche, desto mehr spiegelt sie (Fresnel). Gespiegelt wird die echte Umgebung.
         float grazing = 1.0 - nz;
-        color = mix(tone(seen, here.a), look(p + n * reach * u, here), grazing * grazing * grazing * mirror);
+        color = float4(tone(float3(red.r, green.g, blue.b), a), a);
+        if (mirror > 0.0) color = mix(color, look(p + n * reach * u, here), grazing * grazing * grazing * mirror);
     }
-    return half4(half3(clamp(color, 0.0, here.a)), half(here.a));
+    return half4(half3(clamp(color.rgb, 0.0, color.a)), half(color.a));
 }
 """

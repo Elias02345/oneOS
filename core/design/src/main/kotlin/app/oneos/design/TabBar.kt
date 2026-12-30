@@ -35,8 +35,8 @@ fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit, modifier: Mo
         inset = 5.dp,
         modifier = modifier.height(64.dp).width(TAB_WIDTH * tabs.size + 10.dp).liquidTouch(liquid),
         base = if (LocalGlass.current.mode == GlassMode.SOLID) solid else surface,
-        growX = 0.10f,
-        growY = 0.24f,
+        growX = 0.34f,
+        growY = 0.44f,
         solidBody = true,
         track = { Box(Modifier.matchParentSize().glass(CapsuleShape, GlassWeight.BAR, liquid, export = surface)) },
     ) { index, active ->

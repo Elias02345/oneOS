@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -331,6 +332,17 @@ class ScreenshotTest(private val dark: Boolean) {
         val many = remember { SampleApps.icons(20).let { icons -> icons + icons.map { it.copy(id = it.id + "2") } } }
         WithTabs(1) { SetScreen(set(20).copy(icons = many), SetActions()) }
     }
+
+    /** Angefasst wird der Knopf zur klaren Linse über der Spur. */
+    @Test
+    fun knopfSchalter() = capture("38-schalter-gedrueckt", prepare = {
+        onNodeWithContentDescription("Transparenz reduzieren").performTouchInput { down(center) }
+    }) { WithTabs(2) { SettingsScreen(openAi, "1.0.0", SettingsActions()) } }
+
+    @Test
+    fun knopfRegler() = capture("39-regler-gedrueckt", prepare = {
+        onNodeWithContentDescription("Glastönung").performTouchInput { down(Offset(width * 0.45f, centerY)) }
+    }) { WithTabs(2) { SettingsScreen(openAi, "1.0.0", SettingsActions()) } }
 
     @Test
     fun stilPrompt() = capture("32-stil-prompt") {

@@ -28,12 +28,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -90,10 +97,13 @@ internal class Droplet(
         scope.launch { if (calm) travel.snapTo(at) else travel.animateTo(at, Motion.liquid()) }
     }
 
+    fun widen(growX: Float) = 1f + growX * lift + 0.22f * stretch
+
+    fun heighten(growY: Float) = 1f + growY * lift - 0.16f * stretch
+
     fun GraphicsLayerScope.deform(growX: Float, growY: Float) {
-        val lift = lift
-        scaleX = 1f + growX * lift + 0.22f * stretch
-        scaleY = 1f + growY * lift - 0.16f * stretch
+        scaleX = widen(growX)
+        scaleY = heighten(growY)
     }
 }
 
@@ -127,11 +137,12 @@ internal fun Modifier.droplet(
         effects = {
             if (!refractive) return@drawBackdrop
             val lift = droplet.lift
-            // In Ruhe bricht nur der Rand und nur so weit, dass er die Einträge nicht spiegelt.
             optics(
-                bevel = lerp(if (solidBody) 11f else 0f, 18f, lift).dp,
-                depth = lerp(if (solidBody) 6f else 0f, 26f, lift).dp,
-                zoom = 1f + 0.10f * lift,
+                bevel = (size.minDimension * 0.38f).toDp(),
+                depth = -lerp(if (solidBody) 6.4f else 0f, 8f, lift).dp,
+                tone = LENS,
+                zoom = 1f + 0.08f * lift,
+                spread = 0.22f,
             )
         },
         highlight = null,
@@ -147,10 +158,31 @@ internal fun Modifier.droplet(
         },
         layerBlock = { with(droplet) { deform(growX, growY) } },
         onDrawSurface = {
-            drawRect(rest, alpha = 1f - 0.92f * droplet.lift.coerceIn(0f, 1f))
+            // Auf dunklem, ruhigem Grund gibt es kaum etwas zu brechen. Ein Hauch Farbe hält die Linse dort sichtbar.
+            drawRect(rest, alpha = 1f - (if (dark) 0.88f else 1f) * droplet.lift.coerceIn(0f, 1f))
         },
     )
 }
+
+/** Der Rand des Tropfens zeigt seine Umgebung schon durch die Brechung, eine Spiegelung käme doppelt. */
+private val LENS = GlassTone(mirror = 0f)
+
+/**
+ * Spart die Stelle unter einem Tropfen aus. Er zeigt den Untergrund selbst und verformt, darunter darf er nicht noch einmal
+ * liegen. [center] ist die Mitte des Tropfens, [width] und [height] seine Größe in Ruhe.
+ */
+internal fun Modifier.beneath(droplet: Droplet, width: Dp, height: Dp, growX: Float, growY: Float, center: Density.() -> Offset) =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val hole = Size(width.toPx() * droplet.widen(growX), height.toPx() * droplet.heighten(growY))
+        drawRoundRect(
+            Color.Black,
+            topLeft = center() - Offset(hole.width / 2, hole.height / 2),
+            size = hole,
+            cornerRadius = CornerRadius(hole.minDimension / 2),
+            blendMode = BlendMode.Clear,
+        )
+    }
 
 /**
  * Auswahl mit wanderndem Tropfen, Grundlage für Tab-Leiste und Umschalter. Tippen wählt, Ziehen nimmt den Tropfen mit.
@@ -226,7 +258,7 @@ internal fun LiquidTrack(
             Row(Modifier.fillMaxSize()) {
                 repeat(count) { index ->
                     // Entfernte Einträge blenden aus, sonst spiegelte sich ihre zweite Fassung im Rand.
-                    val near = Modifier.graphicsLayer { alpha = ((1f - abs(index - droplet.position)) * 2.5f).coerceIn(0f, 1f) }
+                    val near = Modifier.graphicsLayer { alpha = ((1f + 0.25f * droplet.lift - abs(index - droplet.position)) * 4f).coerceIn(0f, 1f) }
                     Box(Modifier.weight(1f).fillMaxHeight().then(near), Alignment.Center) { item(index, true) }
                 }
             }

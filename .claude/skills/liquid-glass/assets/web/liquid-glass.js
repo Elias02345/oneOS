@@ -99,21 +99,29 @@ const strongest = Math.max(...Array.from({ length: 100 }, (_, step) => bend(step
 
 /**
  * Verschiebungskarte für ein abgerundetes Rechteck. Rot steht für x, Grün für y.
- * Nur der Rand bricht, die Mitte ist flach. Das Profil dazwischen läuft ohne Knick aus.
+ * Nur der Rand bricht, die Mitte ist flach und vergrößert höchstens um [zoom]. Das Profil dazwischen läuft ohne Knick aus.
+ * Mit negativem [amount] zieht der Rand herein, was neben dem Glas liegt. Dafür ragt das Element um [pad] über die Form hinaus.
+ * Liefert dazu die größte Verschiebung in Pixeln, auf die sich die Farbwerte beziehen.
  */
-function lensMap(width, height, radius, depth) {
+function lensMap(width, height, radius, { depth, amount, zoom = 1, pad = 0 }) {
+  // Feiner als ein CSS-Pixel, sonst wird der steile Rand auf scharfen Bildschirmen stufig.
+  const fine = width * height > 60000 ? 1 : Math.min(Math.ceil(devicePixelRatio * 1.5), 4);
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = width * fine;
+  canvas.height = height * fine;
   const context = canvas.getContext("2d");
-  const image = context.createImageData(width, height);
-  const r = Math.min(radius, width / 2, height / 2);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const px = x + 0.5 - width / 2;
-      const py = y + 0.5 - height / 2;
-      const qx = Math.abs(px) - width / 2 + r;
-      const qy = Math.abs(py) - height / 2 + r;
+  const image = context.createImageData(canvas.width, canvas.height);
+  const halfX = width / 2 - pad;
+  const halfY = height / 2 - pad;
+  const r = Math.min(radius, halfX, halfY);
+  const pull = 1 - 1 / zoom;
+  const reach = Math.abs(amount) + pull * Math.max(width, height) / 2;
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      const px = (x + 0.5) / fine - width / 2;
+      const py = (y + 0.5) / fine - height / 2;
+      const qx = Math.abs(px) - halfX + r;
+      const qy = Math.abs(py) - halfY + r;
       const corner = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
       const inside = r - corner - Math.min(Math.max(qx, qy), 0);
       let nx = 0;
@@ -123,16 +131,16 @@ function lensMap(width, height, radius, depth) {
         ny = (qy / (corner || 1)) * Math.sign(py);
       } else if (qx > qy) nx = Math.sign(px);
       else ny = Math.sign(py);
-      const shift = bend(Math.min(Math.max(1 - inside / depth, 0), 0.995)) / strongest;
-      const at = (y * width + x) * 4;
-      image.data[at] = 127.5 - nx * shift * 127.5;
-      image.data[at + 1] = 127.5 - ny * shift * 127.5;
+      const shift = (bend(Math.min(Math.max(1 - inside / depth, 0), 0.995)) / strongest) * amount;
+      const at = (y * canvas.width + x) * 4;
+      image.data[at] = 127.5 - ((nx * shift + px * pull) / reach) * 127.5;
+      image.data[at + 1] = 127.5 - ((ny * shift + py * pull) / reach) * 127.5;
       image.data[at + 2] = 128;
       image.data[at + 3] = 255;
     }
   }
   context.putImageData(image, 0, 0);
-  return canvas.toDataURL();
+  return { href: canvas.toDataURL(), reach };
 }
 
 function make(name, attributes, parent) {
@@ -142,12 +150,22 @@ function make(name, attributes, parent) {
   return node;
 }
 
-/** Legt einen Filter an und passt ihn an die Größe des Elements an. */
-function lens(element, { blur, depth, amount, dispersion }) {
-  if (!refracts || solid.matches) return;
+/**
+ * Legt einen Filter an und passt ihn an die Größe des Elements an.
+ * Liefert eine Funktion, die seine Stärke zwischen 0 und 1 einstellt.
+ */
+function lens(element, optics) {
+  if (!refracts || solid.matches) return () => {};
+  const { blur, dispersion, saturate = 1.5 } = optics;
   defs ??= make("svg", { width: 0, height: 0, style: "position:absolute", "aria-hidden": "true" }, document.body);
   const id = `lg-lens-${++serial}`;
   let known = "";
+  let strength = 1;
+  let reach = 0;
+  let bends = [];
+  const apply = () => {
+    for (const [node, share] of bends) node.setAttribute("scale", (2 * reach * share * strength).toFixed(1));
+  };
   const build = () => {
     const width = Math.round(element.offsetWidth);
     const height = Math.round(element.offsetHeight);
@@ -157,32 +175,47 @@ function lens(element, { blur, depth, amount, dispersion }) {
     document.getElementById(id)?.remove();
     const radius = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
     const filter = make("filter", { id, x: 0, y: 0, width, height, filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" }, defs);
-    make("feGaussianBlur", { in: "SourceGraphic", stdDeviation: blur, result: "soft", edgeMode: "duplicate" }, filter);
-    make("feImage", { href: lensMap(width, height, radius, depth), x: 0, y: 0, width, height, preserveAspectRatio: "none", result: "map" }, filter);
-    const shift = (scale, result) => make("feDisplacementMap", { in: "soft", in2: "map", scale, xChannelSelector: "R", yChannelSelector: "G", result }, filter);
+    if (blur) make("feGaussianBlur", { in: "SourceGraphic", stdDeviation: blur, result: "soft", edgeMode: "duplicate" }, filter);
+    const map = lensMap(width, height, radius, optics);
+    reach = map.reach;
+    make("feImage", { href: map.href, x: 0, y: 0, width, height, preserveAspectRatio: "none", result: "map" }, filter);
+    const shift = (share, result) => {
+      const node = make("feDisplacementMap", { in: blur ? "soft" : "SourceGraphic", in2: "map", xChannelSelector: "R", yChannelSelector: "G", result }, filter);
+      return [node, share];
+    };
     if (dispersion) {
       // Rot bricht schwächer als Blau, daraus entstehen feine Farbsäume.
       const only = { r: "1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0", g: "0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0", b: "0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" };
-      Object.entries(only).forEach(([channel, values], index) => {
-        shift(amount * 2 * (1 + (index - 1) * dispersion), `bent-${channel}`);
+      bends = Object.entries(only).map(([channel, values], index) => {
+        const bent = shift(1 + (index - 1) * dispersion, `bent-${channel}`);
         make("feColorMatrix", { in: `bent-${channel}`, values, result: channel }, filter);
+        return bent;
       });
       make("feBlend", { in: "r", in2: "g", mode: "screen", result: "rg" }, filter);
       make("feBlend", { in: "rg", in2: "b", mode: "screen" }, filter);
-    } else shift(amount * 2, "bent");
-    element.style.backdropFilter = `url(#${id}) saturate(1.5)`;
+    } else bends = [shift(1, "bent")];
+    apply();
+    element.style.backdropFilter = `url(#${id})${saturate === 1 ? "" : ` saturate(${saturate})`}`;
   };
   new ResizeObserver(build).observe(element);
   build();
+  return (next) => {
+    if (Math.abs(next - strength) < 0.01) return;
+    strength = next;
+    apply();
+  };
 }
 
 /* ---------- Glasfläche ---------- */
 
 const weights = {
-  control: { blur: 1.5, depth: 16, amount: 20, swell: 7, dispersion: 0.1 },
-  bar: { blur: 2.5, depth: 24, amount: 28, swell: 5, dispersion: 0.1 },
+  control: { blur: 1.5, depth: 16, amount: 20, swell: 7, dispersion: 0.14 },
+  bar: { blur: 2.5, depth: 24, amount: 28, swell: 5, dispersion: 0.14 },
   sheet: { blur: 20, depth: 26, amount: 25, swell: 0, dispersion: 0 },
-  droplet: { blur: 0.4, depth: 14, amount: 9, dispersion: 0.1 },
+  // Ohne Unschärfe: Durch den Tropfen sieht man scharf, nur verformt. Sein Rand zieht herein, was neben ihm liegt.
+  // So wird Schrift gestaucht statt gespiegelt, und die Kante der Leiste läuft sichtbar gebogen durch ihn hindurch.
+  droplet: { blur: 0, depth: 20, amount: -9, zoom: 1.08, pad: 12, dispersion: 0.22, saturate: 1 },
+  knob: { blur: 0, depth: 12, amount: -8, pad: 10, dispersion: 0.2, saturate: 1 },
 };
 
 /** Macht aus einem Element eine Glasfläche, die auf Berührung reagiert. */
@@ -242,18 +275,45 @@ export function glass(element, weight = "control") {
 
 /* ---------- Tropfen ---------- */
 
-/** Bewegung eines Tropfens: Lage in Einheiten der Spur, dazu Anheben und Dehnung. */
-function droplet(node, start, pace, growX, growY, place) {
+/**
+ * Tropfen mit Lage in Einheiten der Spur, dazu Anheben und Dehnung. Er besteht nur aus Glas:
+ * Alles, was man in ihm sieht, liegt unter ihm und wird deshalb mitgebrochen.
+ */
+function droplet(parent, optics, { start, pace, growX, growY, rest, place }) {
+  const node = document.createElement("span");
+  node.className = "lg-droplet";
+  node.ariaHidden = "true";
+  const view = document.createElement("span");
+  view.className = "lg-window";
+  node.append(view);
+  parent.append(node);
+  let strength = () => {};
   const paint = () => {
     const lift = calm.matches ? 0 : Math.max(hold.value, Math.min(Math.abs(at.value - at.target) * 1.6, 0.85));
     const stretch = calm.matches ? 0 : Math.min(Math.abs(at.velocity) / pace, 1);
-    place(at.value);
-    node.style.setProperty("--lg-lift", Math.min(Math.max(lift, 0), 1).toFixed(3));
-    node.style.transform = `translateX(${node.offset}px) scale(${1 + growX * lift + 0.22 * stretch}, ${1 + growY * lift - 0.16 * stretch})`;
+    const scaleX = 1 + growX * lift + 0.22 * stretch;
+    const scaleY = 1 + growY * lift - 0.16 * stretch;
+    const offset = place(at.value, scaleX, scaleY);
+    const shown = Math.min(Math.max(lift, 0), 1);
+    parent.style.setProperty("--lg-lift", shown.toFixed(3));
+    node.style.transform = `translateX(${offset}px) scale(${scaleX}, ${scaleY})`;
+    strength(rest + (1 - rest) * shown);
   };
   const at = new Spring(start, paint);
   const hold = new Spring(0, paint);
-  return { at, hold, paint };
+  // Erst nach dem Platzieren, denn die Linse richtet sich nach der Größe.
+  const ready = () => {
+    paint();
+    strength = lens(view, optics);
+    paint();
+  };
+  return { node, at, hold, paint, ready };
+}
+
+/** Umriss eines Tropfens als Pfad, mit [ground] davor als Loch in einer großen Fläche. */
+function outline(left, top, width, height, ground = "") {
+  const r = Math.min(width, height) / 2;
+  return `path(evenodd, "${ground}M${left + r} ${top}h${width - 2 * r}a${r} ${r} 0 0 1 0 ${2 * r}h${2 * r - width}a${r} ${r} 0 0 1 0 ${-2 * r}z")`;
 }
 
 /** Verfolgt waagerechtes Ziehen. Senkrechtes Scrollen bleibt der Seite. */
@@ -299,46 +359,50 @@ export function track(element) {
   element.classList.add("lg-track");
   const items = [...element.querySelectorAll(":scope > button")];
   const mark = element.getAttribute("role") === "tablist" ? "aria-selected" : "aria-checked";
-  const node = document.createElement("span");
-  node.className = "lg-droplet";
-  node.ariaHidden = "true";
-  // Der Tropfen zeigt eine zweite Fassung der Einträge in der Akzentfarbe, verschoben um seine eigene Lage.
-  const view = document.createElement("span");
-  view.className = "lg-window";
+  // Zweite Fassung der Einträge in der Akzentfarbe. Sie liegt unter dem Tropfen und ist nur dort zu sehen, wo er gerade ist.
   const copy = document.createElement("span");
   copy.className = "lg-copy";
+  copy.ariaHidden = "true";
   for (const item of items) {
     const twin = document.createElement("span");
     twin.append(...[...item.childNodes].map((child) => child.cloneNode(true)));
     copy.append(twin);
   }
-  view.append(copy);
-  node.append(view);
-  element.append(node);
+  element.append(copy);
 
   let selected = Math.max(items.findIndex((item) => item.getAttribute(mark) === "true"), 0);
   let cell = 1;
-  const move = droplet(node, selected, 14, 0.1, 0.24, (at) => {
-    node.offset = at * cell;
-    copy.style.transform = `translateX(${-at * cell}px)`;
-    // Unter dem Tropfen verschwinden die Einträge in Ruhefarbe. So bleibt er durchsichtig, ohne dass Schrift doppelt steht.
-    items.forEach((item, index) => {
-      const from = (at - index) * cell;
-      const covered = from < cell && from > -cell;
-      const mask = covered ? `linear-gradient(90deg, #000 ${from}px, transparent 0 ${from + cell}px, #000 0)` : "";
-      item.style.maskImage = item.style.webkitMaskImage = mask;
-    });
+  let height = 1;
+  const move = droplet(element, weights.droplet, {
+    start: selected,
+    pace: 14,
+    growX: 0.34,
+    growY: 0.44,
+    rest: 0.8,
+    place: (at, scaleX, scaleY) => {
+      const width = cell * scaleX;
+      const tall = height * scaleY;
+      const left = (at + 0.5) * cell - width / 2;
+      const top = (height - tall) / 2;
+      copy.style.clipPath = outline(left, top, width, tall);
+      // In Ruhefarbe fehlen die Einträge unter dem Tropfen, sonst stünde alles doppelt da.
+      items.forEach((item, index) => {
+        const from = left - index * cell;
+        const covered = from < cell && from + width > 0;
+        item.style.clipPath = covered ? outline(from, top, width, tall, "M-99-99h999v999h-999z") : "";
+      });
+      return at * cell;
+    },
   });
   const measure = () => {
     cell = items[0].offsetWidth;
-    node.style.width = `${cell}px`;
-    copy.style.width = `${cell * items.length}px`;
+    height = items[0].offsetHeight;
+    move.node.style.width = `${cell}px`;
     move.paint();
   };
   new ResizeObserver(measure).observe(element);
   measure();
-  // Auch in Ruhe ein eigenes Stück Glas: Er bricht die Leiste, auf der er liegt.
-  lens(view, weights.droplet);
+  move.ready();
 
   const select = (index, notify = true) => {
     move.at.to(index);
@@ -354,6 +418,8 @@ export function track(element) {
     item.tabIndex = index === selected ? 0 : -1;
     item.addEventListener("click", () => select(index));
   });
+  // Unter dem Tropfen sind die Einträge ausgespart, dort landet das Tippen auf der Spur.
+  element.addEventListener("click", (event) => event.target === element && select(Math.round(cellAt(event))));
   element.addEventListener("keydown", (event) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!step) return;
@@ -383,16 +449,20 @@ export function track(element) {
 /** Schalter: ein Knopf mit role="switch". Meldet Änderungen als `lg-change` mit detail.checked. */
 export function toggle(element) {
   element.classList.add("lg-switch");
-  const node = document.createElement("span");
-  node.className = "lg-droplet";
-  element.append(node);
   let on = element.getAttribute("aria-checked") === "true";
-  const travel = 20;
-  const move = droplet(node, on ? 1 : 0, 9, 0.36, 0.42, (at) => {
-    node.offset = at * travel;
-    element.style.setProperty("--lg-at", Math.min(Math.max(at, 0), 1).toFixed(3));
+  const travel = 22;
+  const move = droplet(element, weights.knob, {
+    start: on ? 1 : 0,
+    pace: 9,
+    growX: 0.5,
+    growY: 0.58,
+    rest: 0,
+    place: (at) => {
+      element.style.setProperty("--lg-at", Math.min(Math.max(at, 0), 1).toFixed(3));
+      return at * travel;
+    },
   });
-  move.paint();
+  move.ready();
   const set = (next) => {
     move.at.to(next ? 1 : 0);
     if (next === on) return;
@@ -409,8 +479,9 @@ export function toggle(element) {
     },
     move: (event, down) => move.at.to(Math.min(Math.max(from + (event.clientX - down.clientX) / travel, 0), 1), springs.follow),
     end: (dragged) => {
-      move.hold.to(0);
       if (dragged) set(move.at.target > 0.5);
+      // Auch beim kurzen Tippen soll man sehen, wie der Knopf als Glas über die Spur gleitet.
+      setTimeout(() => move.hold.to(0), dragged ? 0 : 160);
     },
   });
 }

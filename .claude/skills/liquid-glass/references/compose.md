@@ -62,4 +62,5 @@ Nur `RoundedCornerShape` und verwandte Formen, der Shader kennt keine anderen. `
 - **`GlassStage` braucht eine feste Größe.** In einer umschließenden Box ohne Größe fällt sie auf null zusammen.
 - **Glas scheint am Bildschirmrand durch:** Die Unschärfe streut dort ins Leere. `GlassTone.opaque` gleicht das aus.
 - **Bunter Doppelgänger im Rand des Tropfens:** Er spiegelt entfernte Einträge der zweiten Fassung. `LiquidTrack` blendet sie deshalb aus.
+- **Doppelter Untergrund unter klaren Knöpfen:** Wo der Tropfen den Untergrund selbst zeigt, spart `Modifier.beneath` ihn darunter aus.
 - **Screenshot-Tests:** Roborazzi mit `robolectric.pixelCopyRenderMode=hardware`, sonst fehlen Unschärfe und Brechung. Nach simulierten Berührungen auf Ruhe warten.
