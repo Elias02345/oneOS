@@ -39,6 +39,7 @@ import app.oneos.design.Text
 import app.oneos.design.Theme
 import app.oneos.generation.GenerationProblem
 import app.oneos.generation.ProviderId
+import app.oneos.generation.codex.CodexProvider
 import app.oneos.icons.IconImage
 import app.oneos.icons.ProblemStep
 import app.oneos.icons.R
@@ -117,6 +118,7 @@ fun BoxScope.BatchStartSheet(plan: BatchPlan?, settings: AppSettings, onStart: (
 
 @Composable
 private fun providerLine(settings: AppSettings): String = when (settings.provider) {
+    ProviderId.CODEX -> stringResource(R.string.provider_chatgpt_line, CodexProvider.MODEL)
     ProviderId.OPENAI -> stringResource(R.string.provider_openai_line, settings.openAiModel.apiName)
     ProviderId.BRIDGE -> stringResource(R.string.provider_bridge)
     ProviderId.TEST -> stringResource(R.string.provider_test)

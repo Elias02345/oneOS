@@ -20,6 +20,14 @@ android {
         buildConfig = true
     }
 
+    packaging {
+        jniLibs {
+            // Codex ist ein Programm und muss deshalb als Datei auf dem Gerät liegen, nicht nur in der APK.
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libcodex*.so"
+        }
+    }
+
     androidResources {
         localeFilters += listOf("en", "de")
     }
@@ -48,6 +56,18 @@ android {
     }
 }
 
+val codex = configurations.create("codex") { isTransitive = false }
+
+val extractCodex = tasks.register<ExtractCodex>("extractCodex") {
+    archives.from(codex)
+    version = libs.versions.codex
+    lockFile = rootProject.layout.projectDirectory.file("bridge/package-lock.json")
+}
+
+androidComponents {
+    onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(extractCodex, ExtractCodex::output) }
+}
+
 roborazzi {
     outputDir.set(file("src/test/screenshots"))
 }
@@ -60,6 +80,11 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    val codexAbis = providers.gradleProperty("oneos.codexAbis").get().split(',').map(String::trim)
+    ExtractCodex.PLATFORMS.filterValues { it in codexAbis }.keys.forEach { platform ->
+        codex("npm.openai:codex:${libs.versions.codex.get()}-$platform@tgz")
+    }
+
     implementation(project(":core:data"))
     implementation(project(":core:design"))
     implementation(project(":feature:icons"))
@@ -74,6 +99,7 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
 
+    androidTestImplementation(testFixtures(project(":engine:generation")))
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)

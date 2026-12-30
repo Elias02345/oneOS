@@ -99,6 +99,7 @@ fun SettingsScreen(settings: AppSettings, version: String, actions: SettingsActi
                 stringResource(R.string.provider),
                 detail = stringResource(
                     when (settings.provider) {
+                        ProviderId.CODEX -> R.string.chatgpt
                         ProviderId.OPENAI -> R.string.openai
                         ProviderId.BRIDGE -> R.string.bridge
                         ProviderId.TEST -> R.string.test

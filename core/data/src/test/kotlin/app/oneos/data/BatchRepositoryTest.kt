@@ -3,13 +3,17 @@ package app.oneos.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.oneos.device.BundledCodex
 import app.oneos.device.LauncherAppSource
 import app.oneos.generation.BatchOutcome
 import app.oneos.generation.GenerationProblem
 import app.oneos.generation.ProviderId
+import app.oneos.generation.codex.CodexClient
 import app.oneos.model.BuiltInStyle
 import app.oneos.model.PixelImage
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -32,11 +36,12 @@ class BatchRepositoryTest {
     private val references = ReferenceRepository(database.references(), files, context.contentResolver)
     private val styles = StyleRepository(database.styles(), settings, references)
     private val icons = IconRepository(database.icons(), database.versions(), files, LauncherAppSource(context))
+    private val secrets = SecretStore(context)
     private val scheduled = ArrayList<Long>()
     private val online = MutableStateFlow(true)
     private val batches = BatchRepository(
         database.batches(), database.versions(), icons, styles, settings,
-        ProviderFactory(settings, SecretStore(context)), files, references, { id, _ -> scheduled += id }, online,
+        ProviderFactory(settings, secrets, CodexClient(BundledCodex(context), CodexAccounts(secrets), CoroutineScope(Dispatchers.Default), "test")), files, references, { id, _ -> scheduled += id }, online,
     )
     private val ids = List(4) { "com.example.app$it/com.example.app$it.Main" }
 

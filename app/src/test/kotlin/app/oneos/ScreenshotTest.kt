@@ -11,6 +11,7 @@ import app.oneos.data.BatchProgress
 import app.oneos.data.BatchState
 import app.oneos.data.JobEntity
 import app.oneos.data.JobState
+import app.oneos.data.SignInState
 import app.oneos.data.ReferenceEntity
 import app.oneos.data.SceneryKind
 import app.oneos.data.VersionEntity
@@ -55,6 +56,7 @@ import app.oneos.model.BuiltInStyle
 import app.oneos.model.PromptTemplate
 import app.oneos.model.PromptValues
 import app.oneos.settings.CheckState
+import app.oneos.settings.ChatGptState
 import app.oneos.settings.ProviderActions
 import app.oneos.settings.ProviderScreen
 import app.oneos.settings.ProviderState
@@ -353,6 +355,29 @@ class ScreenshotTest(private val dark: Boolean) {
             {},
             {},
         )
+    }
+
+    private val chatGpt = AppSettings(provider = ProviderId.CODEX, consented = setOf(ProviderId.CODEX))
+
+    @Test
+    fun anbieterChatGpt() = capture("53-anbieter-chatgpt") { ProviderScreen(provider(chatGpt.copy(consented = emptySet())), ProviderActions(), {}, {}) }
+
+    @Test
+    fun anbieterChatGptCode() = capture("54-anbieter-chatgpt-code") {
+        val waiting = SignInState.Waiting("https://auth.openai.com/codex/device", "K7QM-X42PD")
+        ProviderScreen(provider(chatGpt).copy(chatGpt = ChatGptState(signIn = waiting)), ProviderActions(), {}, {})
+    }
+
+    @Test
+    fun anbieterChatGptAngemeldet() = capture("55-anbieter-chatgpt-angemeldet") {
+        val account = ChatGptState(signedIn = true, email = "du@example.com", plan = "plus")
+        ProviderScreen(provider(chatGpt).copy(chatGpt = account, check = CheckState.Passed), ProviderActions(), {}, {})
+    }
+
+    @Test
+    fun anbieterChatGptAbgelehnt() = capture("56-anbieter-chatgpt-abgelehnt") {
+        val failed = SignInState.Failed(GenerationProblem.SIGN_IN_REQUIRED)
+        ProviderScreen(provider(chatGpt).copy(chatGpt = ChatGptState(signIn = failed)), ProviderActions(), {}, {})
     }
 
     private fun provider(settings: AppSettings) = ProviderState(settings, hasOpenAiKey = false, bridgeAddress = null, check = CheckState.None)

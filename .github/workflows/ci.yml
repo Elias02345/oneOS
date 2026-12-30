@@ -25,13 +25,13 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - name: Lint
-        run: ./gradlew lintDebug
+        run: ./gradlew lintDebug -Poneos.codexAbis=
       - name: Unit-Tests und Screenshot-Vergleich
         if: ${{ !cancelled() }}
-        run: ./gradlew test testDebugUnitTest :app:verifyRoborazziDebug --continue
+        run: ./gradlew test testDebugUnitTest :app:verifyRoborazziDebug -Poneos.codexAbis= --continue
       - name: Build
         if: ${{ !cancelled() }}
-        run: ./gradlew assembleDebug assembleRelease
+        run: ./gradlew assembleRelease
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -58,7 +58,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Tests vorab bauen
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :e2e:assembleRelease
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :e2e:assembleRelease -Poneos.codexAbis=x86_64
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -66,13 +66,14 @@ jobs:
           profile: pixel_6
           cores: 4
           ram-size: 4096M
+          disk-size: 8G
           disable-animations: true
           script: |
             sh .github/scripts/prepare-emulator.sh
-            ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest --continue
+            ./gradlew :app:connectedDebugAndroidTest :e2e:connectedReleaseAndroidTest -Poneos.codexAbis=x86_64 --continue
       - name: Ergebnisse zählen
         if: ${{ !cancelled() }}
-        run: python3 .github/scripts/device-test-summary.py 7
+        run: python3 .github/scripts/device-test-summary.py 8
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

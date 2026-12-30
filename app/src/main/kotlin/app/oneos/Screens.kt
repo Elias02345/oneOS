@@ -60,6 +60,8 @@ import app.oneos.settings.ProviderScreen
 import app.oneos.settings.ProviderViewModel
 import app.oneos.settings.SettingsActions
 import app.oneos.settings.SettingsScreen
+import app.oneos.settings.SignInService
+import app.oneos.settings.openInBrowser
 import kotlinx.coroutines.launch
 import app.oneos.icons.R as IconsR
 
@@ -367,15 +369,26 @@ internal class Screens(private val graph: AppGraph, private val backStack: NavBa
     @Composable
     fun Licenses() = LicensesScreen(onBack = ::back)
 
-    private fun providerActions(model: ProviderViewModel) = ProviderActions(
-        select = model::select,
-        saveKey = { model.saveKey(it) },
-        removeKey = { model.removeKey() },
-        selectModel = { model.selectModel(it) },
-        selectQuality = { model.selectQuality(it) },
-        scan = { open(Destination.Scanner) },
-        pair = { model.pair(it) },
-        removeBridge = { model.removeBridge() },
-        check = model::check,
-    )
+    @Composable
+    private fun providerActions(model: ProviderViewModel): ProviderActions {
+        val context = LocalContext.current
+        return ProviderActions(
+            select = model::select,
+            saveKey = { model.saveKey(it) },
+            removeKey = { model.removeKey() },
+            selectModel = { model.selectModel(it) },
+            selectQuality = { model.selectQuality(it) },
+            scan = { open(Destination.Scanner) },
+            pair = { model.pair(it) },
+            removeBridge = { model.removeBridge() },
+            check = model::check,
+            signIn = {
+                model.signIn()
+                SignInService.start(context)
+            },
+            cancelSignIn = model::cancelSignIn,
+            openSignIn = { it.openInBrowser(context) },
+            signOut = model::signOut,
+        )
+    }
 }
